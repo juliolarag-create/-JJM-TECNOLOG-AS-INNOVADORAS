@@ -1,0 +1,6 @@
+{
+  "name": "JJM Tecnologías Innovadoras",
+  "description": "Plataforma corporativa ejecutiva, centro de comando de 33 redes sociales, asistente IA/RV Ing. Julio Lara, videoconferencias masivas y aula e-learning en tiempo real de JJM Tecnologías Innovadoras, S.A. de C.V.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

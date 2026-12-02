@@ -23,6 +23,14 @@ import {
   Video,
   Smartphone,
   ShoppingCart,
+  Award,
+  Star,
+  Clock,
+  Sparkles,
+  Volume2,
+  Square,
+  Quote,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ALLIANCE_IMPACT_IMAGE_URL,
@@ -37,7 +45,34 @@ import {
   companyIdentity,
   corporateDivisions,
 } from '../data/jjmCatalog';
-import type { CartLineItem, ContactSubmission, PublicPost, PublicTab } from '../types';
+import { useLanguageCompanion } from '../context/LanguageCompanionContext';
+import type {
+  AllianceAchievement,
+  AllianceProjectTestimonial,
+  CartLineItem,
+  ContactSubmission,
+  PublicPost,
+  PublicTab,
+} from '../types';
+
+interface PublicAllianceItem {
+  id: string;
+  companyName: string;
+  allianceType: string;
+  publicCategory:
+    | 'Tecnológica y Licenciamiento'
+    | 'Universidades, Cámaras y Gobierno'
+    | 'Fundaciones y Tecnología con Causa';
+  allianceSummary: string;
+  legalRep: string;
+  servicesOffered: string[];
+  status: 'Vigente' | 'En Auditoría';
+  overallResponseLevelPct: number;
+  overallServiceQualityScore: number;
+  overallUserExperienceScore: number;
+  achievements: AllianceAchievement[];
+  projectsOnBehalfOfFirm: AllianceProjectTestimonial[];
+}
 
 interface PublicPortalProps {
   activeTab: PublicTab;
@@ -70,11 +105,19 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
   onAddCartItem,
   cartCount,
 }) => {
+  const { t, selectedLanguage, countryPreset, speakNaturally, stopSpeaking, isBotSpeaking } = useLanguageCompanion();
   const [identitySection, setIdentitySection] = useState<'mision' | 'principios' | 'calidad'>('mision');
   const [serviceSearch, setServiceSearch] = useState('');
   const [expandedDivId, setExpandedDivId] = useState<string>('div-1');
   const [publications, setPublications] = useState<PublicPost[]>([]);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+
+  const [publicAlliances, setPublicAlliances] = useState<PublicAllianceItem[]>([]);
+  const [loadingAlliances, setLoadingAlliances] = useState(false);
+  const [allianceCatFilter, setAllianceCatFilter] = useState<
+    'Todas' | 'Tecnológica y Licenciamiento' | 'Universidades, Cámaras y Gobierno' | 'Fundaciones y Tecnología con Causa'
+  >('Todas');
+  const [playingAllianceVoiceKey, setPlayingAllianceVoiceKey] = useState<string | null>(null);
 
   const [contactMode, setContactMode] = useState<'contacto' | 'buzon'>('contacto');
   const [formName, setFormName] = useState('');
@@ -95,6 +138,19 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
   const [allianceMsg, setAllianceMsg] = useState('');
   const [allianceSent, setAllianceSent] = useState(false);
 
+  const loadPublicAlliances = async () => {
+    setLoadingAlliances(true);
+    try {
+      const r = await fetch('/api/public/alliances');
+      const d = await r.json();
+      if (Array.isArray(d.alliances)) setPublicAlliances(d.alliances);
+    } catch {
+      // ignore transient error
+    } finally {
+      setLoadingAlliances(false);
+    }
+  };
+
   useEffect(() => {
     fetch('/api/public/analytics/track', {
       method: 'POST',
@@ -111,6 +167,13 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
           if (Array.isArray(d.publications)) setPublications(d.publications);
         })
         .catch(() => {});
+    }
+    if (activeTab === 'alianzas') {
+      void loadPublicAlliances();
+      const timer = setInterval(() => {
+        void loadPublicAlliances();
+      }, 15000);
+      return () => clearInterval(timer);
     }
   }, [activeTab]);
 
@@ -219,9 +282,12 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
       <div className="bg-[#00355F] text-white border-b border-[#1A4A73]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 text-xs text-[#A7C6ED]">
-            <span className="font-semibold text-white">Ecosistema Interactivo JJM</span>
+            <span className="font-semibold text-white">{t('Ecosistema Interactivo JJM')}</span>
             <span aria-hidden="true">·</span>
-            <span>Inteligencia Global y Decisiones en Tiempo Real</span>
+            <span>{t('Inteligencia Global y Decisiones en Tiempo Real')}</span>
+            <span className="hidden xl:inline text-[11px] text-emerald-300 font-semibold">
+              ({countryPreset.countryCode} · {selectedLanguage.nameEs})
+            </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -230,7 +296,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
               className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold bg-white text-[#00355F] hover:bg-[#E6EEF6] transition-colors whitespace-nowrap shrink-0"
             >
               <ShoppingCart className="w-3.5 h-3.5 text-[#00355F]" />
-              Carrito y Cotizador ({cartCount})
+              {t('Carrito y Cotizador')} ({cartCount})
             </button>
             <button
               type="button"
@@ -238,7 +304,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
               className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold bg-[#7399C6]/25 border border-[#A7C6ED]/50 text-white hover:bg-[#7399C6]/40 transition-colors whitespace-nowrap shrink-0"
             >
               <Glasses className="w-3.5 h-3.5 text-[#A7C6ED]" />
-              Sala IA y RV · Ing. Julio Lara
+              {t('Sala IA y RV · Ing. Julio Lara')}
             </button>
             <button
               type="button"
@@ -246,7 +312,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium border border-[#1A4A73] bg-[#06243F] text-[#E2E8F0] hover:text-white hover:border-[#7399C6] transition-colors whitespace-nowrap shrink-0"
             >
               <Video className="w-3.5 h-3.5 text-[#A7C6ED]" />
-              Videoconferencia 100K & E-Learning
+              {t('Videoconferencia 100K & E-Learning')}
             </button>
             <button
               type="button"
@@ -254,7 +320,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium border border-[#1A4A73] bg-[#06243F] text-[#E2E8F0] hover:text-white hover:border-[#7399C6] transition-colors whitespace-nowrap shrink-0"
             >
               <Smartphone className="w-3.5 h-3.5 text-[#A7C6ED]" />
-              App Móvil Android / iOS
+              {t('App Móvil Android / iOS')}
             </button>
           </div>
         </div>
@@ -286,17 +352,17 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                 >
                   <div className="space-y-6">
                     <div className="flex flex-wrap items-center gap-3 text-xs tracking-wide text-[#A7C6ED]">
-                      <span>Perspectiva Institucional</span>
+                      <span>{t('Perspectiva Institucional')}</span>
                       <span aria-hidden="true">·</span>
-                      <span>Empresa 100% Mexicana</span>
+                      <span>{t('Empresa 100% Mexicana')}</span>
                       <span aria-hidden="true">·</span>
-                      <span>Transformación Global</span>
+                      <span>{t('Transformación Global')}</span>
                     </div>
                     <h1 className="font-editorial text-4xl sm:text-5xl lg:text-[3.5rem] font-medium tracking-tight leading-[1.08] text-balance text-white">
-                      Donde la Visión Humana y la Precisión Digital Definen el Futuro
+                      {t('Donde la Visión Humana y la Precisión Digital Definen el Futuro')}
                     </h1>
                     <p className="text-base sm:text-lg text-[#E2E8F0] leading-relaxed max-w-2xl">
-                      {companyIdentity.overview}
+                      {t(companyIdentity.overview)}
                     </p>
                   </div>
 
@@ -306,7 +372,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                       onClick={() => onOpenJulioLara()}
                       className="inline-flex items-center gap-3 px-6 py-3.5 text-sm font-semibold bg-white text-[#00355F] hover:bg-[#E6EEF6] transition-colors whitespace-nowrap shrink-0"
                     >
-                      Consultar con Ing. Julio Lara en IA y RV
+                      {t('Consultar con Ing. Julio Lara en IA y RV')}
                       <ArrowRight className="w-4 h-4" />
                     </button>
                     <button
@@ -314,7 +380,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                       onClick={() => onSelectTab('productos-servicios')}
                       className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-semibold border border-[#7399C6] text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
                     >
-                      Explorar 14 Divisiones
+                      {t('Explorar 14 Divisiones')}
                     </button>
                   </div>
                 </motion.div>
@@ -338,7 +404,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                         {companyIdentity.legalName}
                       </p>
                       <p className="text-xs text-[#A7C6ED] mt-1.5">
-                        Innovación · Tecnología · Transformación Digital
+                        {t('Innovación · Tecnología · Transformación Digital')}
                       </p>
                     </div>
                   </div>
@@ -349,18 +415,18 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                         src={JULIO_LARA_AVATAR_URL}
                         alt="Ing. Julio Lara"
                         referrerPolicy="no-referrer"
-                        className="w-16 h-16 object-cover border border-[#7399C6]/60 shrink-0"
+                        className="w-16 h-20 object-contain bg-white p-0.5 border border-[#7399C6]/60 shrink-0"
                       />
                       <div>
                         <p className="text-[11px] font-medium text-[#A7C6ED]">
-                          Dirección Digitalizada IA y Realidad Virtual
+                          {t('Dirección Digitalizada IA y Realidad Virtual')}
                         </p>
                         <p className="font-editorial text-lg font-semibold text-white">Ing. Julio Lara</p>
-                        <p className="text-xs text-[#CBD5E1]">Diagnóstico ejecutivo por voz, texto y ROI</p>
+                        <p className="text-xs text-[#CBD5E1]">{t('Diagnóstico ejecutivo por voz, texto y ROI')}</p>
                       </div>
                     </div>
                     <p className="font-editorial italic text-sm text-[#E2E8F0] leading-relaxed">
-                      «La tecnología sin criterio estratégico es ruido; con propósito humano, se convierte en ventaja competitiva duradera.»
+                      {t('«La tecnología sin criterio estratégico es ruido; con propósito humano, se convierte en ventaja competitiva duradera.»')}
                     </p>
                   </div>
 
@@ -369,7 +435,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                     onClick={() => onOpenJulioLara()}
                     className="w-full py-3 px-4 text-xs font-semibold bg-[#7399C6]/25 border border-[#A7C6ED]/60 text-white hover:bg-[#7399C6] hover:text-[#00223E] transition-colors flex items-center justify-between"
                   >
-                    <span>Ingresar a la Sala de Realidad Virtual</span>
+                    <span>{t('Ingresar a la Sala de Realidad Virtual')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </motion.div>
@@ -383,25 +449,25 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
               <div className="py-7 lg:pr-8">
                 <p className="font-editorial text-4xl font-semibold text-[#00355F] tabular-nums">14</p>
                 <p className="text-xs text-[#4B5563] mt-2 leading-relaxed">
-                  Divisiones Especializadas de Consultoría, Ingeniería y Licenciamiento Corporativo
+                  {t('Divisiones Especializadas de Consultoría, Ingeniería y Licenciamiento Corporativo')}
                 </p>
               </div>
               <div className="py-7 lg:px-8">
                 <p className="font-editorial text-4xl font-semibold text-[#00355F] tabular-nums">100,000</p>
                 <p className="text-xs text-[#4B5563] mt-2 leading-relaxed">
-                  Asistentes Simultáneos en Videoconferencia con Emisión Automática de Constancias
+                  {t('Asistentes Simultáneos en Videoconferencia con Emisión Automática de Constancias')}
                 </p>
               </div>
               <div className="py-7 lg:px-8">
                 <p className="font-editorial text-4xl font-semibold text-[#00355F] tabular-nums">CMMI 5</p>
                 <p className="text-xs text-[#4B5563] mt-2 leading-relaxed">
-                  Madurez de Capacidades y Certificación ISO 9000 · 14000 · 45000 · 27002
+                  {t('Madurez de Capacidades y Certificación ISO 9000 · 14000 · 45000 · 27002')}
                 </p>
               </div>
               <div className="py-7 lg:pl-8">
                 <p className="font-editorial text-4xl font-semibold text-[#00355F] tabular-nums">24/7</p>
                 <p className="text-xs text-[#4B5563] mt-2 leading-relaxed">
-                  Traducción IA Multilingüe en Voz, Texto y Lenguaje de Señas en Tiempo Real
+                  {t('Traducción IA Multilingüe en Voz, Texto y Lenguaje de Señas en Tiempo Real')}
                 </p>
               </div>
             </section>
@@ -410,9 +476,9 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
             <section className="space-y-8">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#DCE2E8] pb-4">
                 <div>
-                  <p className="text-xs font-medium text-[#00355F]">Perspectivas y Dualidad Tecnológica</p>
+                  <p className="text-xs font-medium text-[#00355F]">{t('Perspectivas y Dualidad Tecnológica')}</p>
                   <h2 className="font-editorial text-3xl sm:text-4xl font-medium text-[#111827] tracking-tight mt-1">
-                    Equilibrio entre Rigor Técnico e Impacto Humano
+                    {t('Equilibrio entre Rigor Técnico e Impacto Humano')}
                   </h2>
                 </div>
                 <button
@@ -420,7 +486,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                   onClick={() => onSelectTab('productos-servicios')}
                   className="text-xs font-semibold text-[#00355F] hover:underline whitespace-nowrap shrink-0"
                 >
-                  Explorar las 14 divisiones →
+                  {t('Explorar las 14 divisiones')} →
                 </button>
               </div>
 
@@ -437,15 +503,15 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                 <div className="lg:col-span-5 p-8 sm:p-10 flex flex-col justify-between bg-white space-y-6">
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 text-xs text-[#4B5563]">
-                      <span className="font-semibold text-[#00355F]">Informe Estratégico</span>
+                      <span className="font-semibold text-[#00355F]">{t('Informe Estratégico')}</span>
                       <span aria-hidden="true">·</span>
-                      <span>Fábrica de Software e I+D</span>
+                      <span>{t('Fábrica de Software e I+D')}</span>
                     </div>
                     <h3 className="font-editorial text-2xl sm:text-3xl font-medium text-[#111827] leading-snug">
-                      La Dualidad del Progreso: Software de Alta Precisión al Servicio de las Personas
+                      {t('La Dualidad del Progreso: Software de Alta Precisión al Servicio de las Personas')}
                     </h3>
                     <p className="text-sm text-[#4B5563] leading-relaxed">
-                      Cada línea de código, automatización RPA y modelo predictivo diseñado en nuestras divisiones de Ingeniería a la Medida e I+D Global responde a una premisa doble: maximizar la rentabilidad operativa y elevar el bienestar humano bajo estándares NOM-035 y causas sociales prioritarias.
+                      {t('Cada línea de código, automatización RPA y modelo predictivo diseñado en nuestras divisiones de Ingeniería a la Medida e I+D Global responde a una premisa doble: maximizar la rentabilidad operativa y elevar el bienestar humano bajo estándares NOM-035 y causas sociales prioritarias.')}
                     </p>
                   </div>
                   <div className="pt-4 border-t border-[#DCE2E8] flex items-center justify-between">
@@ -454,7 +520,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                       onClick={() => onOpenJulioLara({ division: 'ix. Soluciones Tecnológicas a la Medida', service: 'Arquitectura Full-Stack e Inteligencia Artificial', priceMxn: 75000 })}
                       className="inline-flex items-center gap-2 text-xs font-semibold text-[#00355F] hover:underline"
                     >
-                      Evaluar proyecto con Ing. Julio Lara
+                      {t('Evaluar proyecto con Ing. Julio Lara')}
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -475,15 +541,15 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                   <div className="p-7 flex-1 flex flex-col justify-between space-y-5">
                     <div className="space-y-3">
                       <div className="flex items-center gap-2 text-xs text-[#4B5563]">
-                        <span className="font-semibold text-[#00355F]">Ciberseguridad y Auditoría</span>
+                        <span className="font-semibold text-[#00355F]">{t('Ciberseguridad y Auditoría')}</span>
                         <span aria-hidden="true">·</span>
-                        <span>Divisiones vi y vii</span>
+                        <span>{t('Divisiones vi y vii')}</span>
                       </div>
                       <h3 className="font-editorial text-2xl font-medium text-[#111827] leading-snug">
-                        Velocidad sin Vulnerabilidad: Blindaje SOC 24/7 y Pentesting Adversario
+                        {t('Velocidad sin Vulnerabilidad: Blindaje SOC 24/7 y Pentesting Adversario')}
                       </h3>
                       <p className="text-sm text-[#4B5563] leading-relaxed">
-                        Acelerar la nube exige la contraparte exacta: ejercicios Red/Blue/Purple Team, auditoría de infraestructura SCADA/OT y cumplimiento estricto ISO 27002, GDPR, HIPAA y PCI-DSS.
+                        {t('Acelerar la nube exige la contraparte exacta: ejercicios Red/Blue/Purple Team, auditoría de infraestructura SCADA/OT y cumplimiento estricto ISO 27002, GDPR, HIPAA y PCI-DSS.')}
                       </p>
                     </div>
                     <button
@@ -491,7 +557,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                       onClick={() => onSelectTab('productos-servicios')}
                       className="inline-flex items-center gap-2 text-xs font-semibold text-[#00355F] hover:underline self-start"
                     >
-                      Consultar alcances de ciberseguridad
+                      {t('Consultar alcances de ciberseguridad')}
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -509,15 +575,15 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                   <div className="p-7 flex-1 flex flex-col justify-between space-y-5">
                     <div className="space-y-3">
                       <div className="flex items-center gap-2 text-xs text-[#4B5563]">
-                        <span className="font-semibold text-[#00355F]">Auditorio Digital y Certificación</span>
+                        <span className="font-semibold text-[#00355F]">{t('Auditorio Digital y Certificación')}</span>
                         <span aria-hidden="true">·</span>
-                        <span>Hasta 100,000 Asistentes</span>
+                        <span>{t('Hasta 100,000 Asistentes')}</span>
                       </div>
                       <h3 className="font-editorial text-2xl font-medium text-[#111827] leading-snug">
-                        Talento Local, Conocimiento Sin Fronteras en Voz, Texto y Lenguaje de Señas
+                        {t('Talento Local, Conocimiento Sin Fronteras en Voz, Texto y Lenguaje de Señas')}
                       </h3>
                       <p className="text-sm text-[#4B5563] leading-relaxed">
-                        Nuestra plataforma multisesión integra pizarrón digital colaborativo, calculadora científica guiada por voz e interpretación inclusiva en tiempo real para cualquier idioma y dispositivo móvil.
+                        {t('Nuestra plataforma multisesión integra pizarrón digital colaborativo, calculadora científica guiada por voz e interpretación inclusiva en tiempo real para cualquier idioma y dispositivo móvil.')}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-5">
@@ -526,7 +592,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                         onClick={onOpenConference}
                         className="inline-flex items-center gap-2 text-xs font-semibold text-[#00355F] hover:underline"
                       >
-                        Abrir Auditorio y E-Learning
+                        {t('Abrir Auditorio y E-Learning')}
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                       <button
@@ -534,7 +600,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                         onClick={onOpenMobileApp}
                         className="inline-flex items-center gap-2 text-xs font-medium text-[#4B5563] hover:text-[#00355F]"
                       >
-                        Explorar App Móvil
+                        {t('Explorar App Móvil')}
                       </button>
                     </div>
                   </div>
@@ -545,10 +611,10 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
             {/* Institutional Pull Quote — Goldman Annual Letter Styling */}
             <section className="py-10 border-y border-[#DCE2E8] text-center max-w-4xl mx-auto space-y-4">
               <p className="font-editorial italic text-2xl sm:text-3xl text-[#00355F] leading-relaxed text-balance">
-                «Transformar organizaciones exige unir la solidez normativa de la ingeniería mundial con la sensibilidad humana de quien comprende cada realidad local.»
+                {t('«Transformar organizaciones exige unir la solidez normativa de la ingeniería mundial con la sensibilidad humana de quien comprende cada realidad local.»')}
               </p>
               <p className="text-xs font-medium text-[#4B5563]">
-                Carta Institucional · {companyIdentity.legalName}
+                {t('Carta Institucional')} · {companyIdentity.legalName}
               </p>
             </section>
 
@@ -556,9 +622,9 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
             <section className="space-y-8">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#DCE2E8] pb-4">
                 <div>
-                  <p className="text-xs font-medium text-[#00355F]">Gobierno Corporativo</p>
+                  <p className="text-xs font-medium text-[#00355F]">{t('Gobierno Corporativo')}</p>
                   <h2 className="font-editorial text-3xl font-medium text-[#111827] tracking-tight mt-1">
-                    Identidad Institucional y Marco de Calidad
+                    {t('Identidad Institucional y Marco de Calidad')}
                   </h2>
                 </div>
                 <div className="flex items-center border border-[#DCE2E8] bg-[#F6F7F9] p-1 shrink-0">
@@ -577,7 +643,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                           : 'text-[#4B5563] hover:text-[#00355F]'
                       }`}
                     >
-                      {tab.label}
+                      {t(tab.label)}
                     </button>
                   ))}
                 </div>
@@ -586,17 +652,17 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
               {identitySection === 'mision' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 border border-[#DCE2E8]">
                   <div className="p-8 sm:p-10 bg-white space-y-4 border-b md:border-b-0 md:border-r border-[#DCE2E8]">
-                    <p className="text-xs font-semibold text-[#00355F]">01 · Propósito Estratégico</p>
-                    <h3 className="font-editorial text-2xl font-medium text-[#111827]">Misión</h3>
+                    <p className="text-xs font-semibold text-[#00355F]">{t('01 · Propósito Estratégico')}</p>
+                    <h3 className="font-editorial text-2xl font-medium text-[#111827]">{t('Misión')}</h3>
                     <p className="text-sm text-[#374151] leading-relaxed first-letter:text-5xl first-letter:font-editorial first-letter:font-semibold first-letter:float-left first-letter:mr-3 first-letter:mt-1 first-letter:text-[#00355F]">
-                      {companyIdentity.mission}
+                      {t(companyIdentity.mission)}
                     </p>
                   </div>
                   <div className="p-8 sm:p-10 bg-[#00355F] text-white space-y-4">
-                    <p className="text-xs font-semibold text-[#A7C6ED]">02 · Horizonte Global</p>
-                    <h3 className="font-editorial text-2xl font-medium text-white">Visión</h3>
+                    <p className="text-xs font-semibold text-[#A7C6ED]">{t('02 · Horizonte Global')}</p>
+                    <h3 className="font-editorial text-2xl font-medium text-white">{t('Visión')}</h3>
                     <p className="text-sm text-[#E2E8F0] leading-relaxed first-letter:text-5xl first-letter:font-editorial first-letter:font-semibold first-letter:float-left first-letter:mr-3 first-letter:mt-1 first-letter:text-[#A7C6ED]">
-                      {companyIdentity.vision}
+                      {t(companyIdentity.vision)}
                     </p>
                   </div>
                 </div>
@@ -676,13 +742,13 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
             <div className="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-between space-y-6">
               <div className="space-y-3">
                 <p className="text-xs font-medium text-[#A7C6ED]">
-                  Áreas de Práctica · 14 Divisiones Especializadas
+                  {t('Áreas de Práctica · 14 Divisiones Especializadas')}
                 </p>
                 <h1 className="font-editorial text-3xl sm:text-4xl font-medium tracking-tight leading-tight">
-                  Ingeniería, Certificación y Consultoría para Escalar Decisiones Globales
+                  {t('Ingeniería, Certificación y Consultoría para Escalar Decisiones Globales')}
                 </h1>
                 <p className="text-sm text-[#E2E8F0] leading-relaxed max-w-2xl">
-                  Filtre por norma, tecnología o especialidad e inicie su configuración de proyecto y facturación directa en la Sala Virtual con el Ing. Julio Lara.
+                  {t('Filtre por norma, tecnología o especialidad e inicie su configuración de proyecto y facturación directa en la Sala Virtual con el Ing. Julio Lara.')}
                 </p>
               </div>
               <div className="relative max-w-md">
@@ -716,22 +782,22 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                     <div className="space-y-1.5 flex-1">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5563]">
                         <span className="font-mono-tabular font-semibold text-[#00355F]">
-                          División {div.roman}.
+                          {t('División')} {div.roman}.
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span>{div.sectorFocus}</span>
+                        <span>{t(div.sectorFocus)}</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-tabular">{div.deliveryWindow}</span>
                       </div>
                       <h2 className="font-editorial text-xl sm:text-2xl font-medium text-[#111827]">
-                        {div.title}
+                        {t(div.title)}
                       </h2>
-                      <p className="text-sm text-[#4B5563] max-w-3xl">{div.shortDesc}</p>
+                      <p className="text-sm text-[#4B5563] max-w-3xl">{t(div.shortDesc)}</p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
                       <div className="text-right mr-3">
-                        <p className="text-[11px] text-[#4B5563]">Inversión base</p>
+                        <p className="text-[11px] text-[#4B5563]">{t('Inversión base')}</p>
                         <p className="text-base font-bold font-mono-tabular text-[#00355F]">
                           ${div.startingPriceMxn.toLocaleString('es-MX')} MXN
                         </p>
@@ -749,7 +815,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                         className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border border-[#00355F] text-[#00355F] hover:bg-[#F6F7F9] whitespace-nowrap shrink-0"
                       >
                         <ShoppingCart className="w-3.5 h-3.5" />
-                        + Al Carrito
+                        {t('+ Al Carrito')}
                       </button>
                       <button
                         type="button"
@@ -762,14 +828,14 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                         }
                         className="px-4 py-2.5 text-xs font-semibold bg-[#00355F] text-white hover:bg-[#06243F] whitespace-nowrap shrink-0"
                       >
-                        Contratar en IA / RV
+                        {t('Contratar en IA / RV')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setExpandedDivId(isOpen ? '' : div.id)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border border-[#DCE2E8] bg-white text-[#111827] hover:border-[#00355F] whitespace-nowrap shrink-0"
                       >
-                        {isOpen ? 'Ocultar detalle' : 'Ver alcances'}
+                        {isOpen ? t('Ocultar detalle') : t('Ver alcances')}
                         {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </button>
                     </div>
@@ -805,13 +871,13 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#DCE2E8] bg-[#00355F] text-white">
             <div className="lg:col-span-6 p-8 sm:p-10 flex flex-col justify-between space-y-4">
               <p className="text-xs font-medium text-[#A7C6ED]">
-                Red Global · Alianzas Estratégicas y Propósito Social
+                {t('Red Global · Alianzas Estratégicas y Propósito Social')}
               </p>
               <h1 className="font-editorial text-3xl sm:text-4xl font-medium tracking-tight leading-tight">
-                Poder Tecnológico y Compromiso Social en Una Sola Alianza
+                {t('Poder Tecnológico y Compromiso Social en Una Sola Alianza')}
               </h1>
               <p className="text-sm text-[#E2E8F0] leading-relaxed">
-                Unimos infraestructura de fabricantes globales, universidades y gobiernos con programas reales de inclusión para Personas con Discapacidad, Adultos Mayores y Niños en Etapa Terminal.
+                {t('Unimos infraestructura de fabricantes globales, universidades y gobiernos con programas reales de inclusión para Personas con Discapacidad, Adultos Mayores y Niños en Etapa Terminal.')}
               </p>
             </div>
             <div className="lg:col-span-6 relative min-h-[260px]">
@@ -828,40 +894,363 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
             <div className="p-8 bg-white space-y-3">
               <Handshake className="w-6 h-6 text-[#00355F]" />
               <h2 className="font-editorial text-xl font-medium text-[#111827]">
-                Alianzas Tecnológicas y Licenciamiento
+                {t('Alianzas Tecnológicas y Licenciamiento')}
               </h2>
               <p className="text-xs text-[#4B5563] leading-relaxed">
-                Partnerships autorizados para distribución, arquitectura nube y soporte oficial de Microsoft, SAP, Adobe, AWS, Azure, Google Cloud, VMware, Kaspersky, UiPath y Autodesk.
+                {t('Partnerships autorizados para distribución, arquitectura nube y soporte oficial de Microsoft, SAP, Adobe, AWS, Azure, Google Cloud, VMware, Kaspersky, UiPath y Autodesk.')}
               </p>
             </div>
             <div className="p-8 bg-white space-y-3">
               <Building2 className="w-6 h-6 text-[#00355F]" />
               <h2 className="font-editorial text-xl font-medium text-[#111827]">
-                Universidades, Cámaras y Gobierno
+                {t('Universidades, Cámaras y Gobierno')}
               </h2>
               <p className="text-xs text-[#4B5563] leading-relaxed">
-                Programas conjuntos de Incubadoras ITN, investigación aplicada (I+D), certificación ISO/CMMI/PMI, auditorías GRP y formación ejecutiva en aulas e-learning multi-idioma.
+                {t('Programas conjuntos de Incubadoras ITN, investigación aplicada (I+D), certificación ISO/CMMI/PMI, auditorías GRP y formación ejecutiva en aulas e-learning multi-idioma.')}
               </p>
             </div>
             <div className="p-8 bg-[#00355F] text-white space-y-3">
               <Shield className="w-6 h-6 text-[#A7C6ED]" />
               <h2 className="font-editorial text-xl font-medium">
-                Fundaciones y Tecnología con Causa
+                {t('Fundaciones y Tecnología con Causa')}
               </h2>
               <p className="text-xs text-[#E2E8F0] leading-relaxed">
-                Compromiso prioritario mediante productos y servicios con causa orientados a Personas con Discapacidad, Adultos Mayores y Niños en Etapa Terminal.
+                {t('Compromiso prioritario mediante productos y servicios con causa orientados a Personas con Discapacidad, Adultos Mayores y Niños en Etapa Terminal.')}
               </p>
+            </div>
+          </div>
+
+          {/* LIVE PUBLIC DIRECTORY: REGISTERED ALLIANCES, VERIFIED ACHIEVEMENTS & VIVA-VOZ PROJECT DOSSIERS */}
+          <div className="space-y-6">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#DCE2E8] pb-5">
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-[#00355F] uppercase tracking-wider">
+                  {t('Expediente Público de Alianzas y Resultados Verificados')}
+                </p>
+                <h2 className="font-editorial text-2xl sm:text-3xl font-medium text-[#111827] tracking-tight">
+                  {t('Alianzas Activas, Logros y Testimonios de Viva Voz')}
+                </h2>
+                <p className="text-sm text-[#4B5563] max-w-3xl">
+                  {t('Consulte las alianzas dadas de alta por la firma, sus logros medibles y la declaración de viva voz de cada proyecto sobre beneficios, nivel de respuesta, calidad de servicio y experiencia de usuario.')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadPublicAlliances()}
+                className="px-4 py-2 text-xs font-semibold border border-[#00355F] text-[#00355F] bg-white hover:bg-[#F6F7F9] inline-flex items-center gap-2 shrink-0 self-start lg:self-auto"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingAlliances ? 'animate-spin' : ''}`} />
+                {t('Actualizar Expedientes')}
+              </button>
+            </div>
+
+            {/* Consolidated Impact Counters + Category Filter */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#DCE2E8] divide-y lg:divide-y-0 lg:divide-x divide-[#DCE2E8] bg-white">
+              <div className="p-5">
+                <p className="text-[11px] font-medium text-[#6B7280] uppercase">
+                  {t('Alianzas Estratégicas Vigentes')}
+                </p>
+                <p className="font-mono-tabular text-2xl font-bold text-[#00355F] mt-1">
+                  {publicAlliances.length}
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="text-[11px] font-medium text-[#6B7280] uppercase">
+                  {t('Logros Verificados en Red')}
+                </p>
+                <p className="font-mono-tabular text-2xl font-bold text-[#00355F] mt-1">
+                  {publicAlliances.reduce((acc, a) => acc + (a.achievements?.length || 0), 0)}
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="text-[11px] font-medium text-[#6B7280] uppercase">
+                  {t('Nivel Promedio de Respuesta')}
+                </p>
+                <p className="font-mono-tabular text-2xl font-bold text-emerald-700 mt-1">
+                  {publicAlliances.length > 0
+                    ? Math.round(
+                        publicAlliances.reduce((acc, a) => acc + (a.overallResponseLevelPct || 98), 0) /
+                          publicAlliances.length
+                      )
+                    : 98}
+                  % SLA
+                </p>
+              </div>
+              <div className="p-5">
+                <p className="text-[11px] font-medium text-[#6B7280] uppercase">
+                  {t('Calidad y Experiencia UX')}
+                </p>
+                <p className="font-mono-tabular text-2xl font-bold text-[#00355F] mt-1">
+                  {publicAlliances.length > 0
+                    ? (
+                        publicAlliances.reduce(
+                          (acc, a) => acc + (a.overallServiceQualityScore || 4.9),
+                          0
+                        ) / publicAlliances.length
+                      ).toFixed(2)
+                    : '4.90'}{' '}
+                  / 5.0
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  'Todas',
+                  'Tecnológica y Licenciamiento',
+                  'Universidades, Cámaras y Gobierno',
+                  'Fundaciones y Tecnología con Causa',
+                ] as const
+              ).map((cat) => {
+                const active = allianceCatFilter === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setAllianceCatFilter(cat)}
+                    className={`px-3.5 py-2 text-xs font-semibold border transition-colors ${
+                      active
+                        ? 'bg-[#00355F] text-white border-[#00355F]'
+                        : 'bg-white text-[#374151] border-[#DCE2E8] hover:border-[#00355F]'
+                    }`}
+                  >
+                    {t(cat === 'Todas' ? 'Todas las Alianzas' : cat)}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Alliance Dossier Cards */}
+            <div className="space-y-8">
+              {publicAlliances
+                .filter((al) => allianceCatFilter === 'Todas' || al.publicCategory === allianceCatFilter)
+                .map((al) => (
+                  <article key={al.id} className="border border-[#DCE2E8] bg-white">
+                    {/* Alliance Top Banner */}
+                    <div className="p-6 sm:p-8 border-b border-[#DCE2E8] flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+                      <div className="space-y-2.5 max-w-3xl">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="px-2.5 py-1 bg-[#00355F] text-white font-semibold">
+                            {t(al.publicCategory)}
+                          </span>
+                          <span className="px-2.5 py-1 border border-emerald-200 bg-emerald-50 text-emerald-800 font-semibold">
+                            {t(al.status)}
+                          </span>
+                          <span className="font-mono-tabular text-[#6B7280]">
+                            {al.id} · {t('Enlace Directivo')}: {al.legalRep}
+                          </span>
+                        </div>
+                        <h3 className="font-editorial text-2xl font-medium text-[#111827]">
+                          {al.companyName}
+                        </h3>
+                        <p className="text-xs font-semibold text-[#00355F]">{al.allianceType}</p>
+                        <p className="text-sm text-[#4B5563] leading-relaxed">{al.allianceSummary}</p>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {al.servicesOffered.map((srv, idx) => (
+                            <span
+                              key={idx}
+                              className="px-2.5 py-1 text-[11px] font-medium border border-[#DCE2E8] bg-[#F6F7F9] text-[#1F2937]"
+                            >
+                              {srv}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Three Aggregate Scores */}
+                      <div className="grid grid-cols-3 lg:grid-cols-1 gap-2.5 shrink-0 lg:w-64">
+                        <div className="p-3 border border-[#DCE2E8] bg-[#F6F7F9] flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-[#4B5563] flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-[#00355F]" />
+                            {t('Nivel Respuesta')}
+                          </span>
+                          <span className="font-mono-tabular text-sm font-bold text-[#00355F]">
+                            {al.overallResponseLevelPct}%
+                          </span>
+                        </div>
+                        <div className="p-3 border border-[#DCE2E8] bg-[#F6F7F9] flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-[#4B5563] flex items-center gap-1.5">
+                            <Star className="w-3.5 h-3.5 text-amber-600" />
+                            {t('Calidad Servicio')}
+                          </span>
+                          <span className="font-mono-tabular text-sm font-bold text-[#111827]">
+                            {al.overallServiceQualityScore.toFixed(2)}/5.0
+                          </span>
+                        </div>
+                        <div className="p-3 border border-[#DCE2E8] bg-[#F6F7F9] flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-[#4B5563] flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+                            {t('Experiencia UX')}
+                          </span>
+                          <span className="font-mono-tabular text-sm font-bold text-emerald-700">
+                            {al.overallUserExperienceScore.toFixed(2)}/5.0
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Achievements Strip (Logros Verificados) */}
+                    {al.achievements.length > 0 && (
+                      <div className="p-6 sm:px-8 bg-[#F6F7F9] border-b border-[#DCE2E8] space-y-3">
+                        <p className="text-xs font-bold text-[#00355F] uppercase tracking-wider flex items-center gap-1.5">
+                          <Award className="w-4 h-4 text-amber-600" />
+                          {t('Logros Verificados de la Alianza')} ({al.achievements.length})
+                        </p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {al.achievements.map((logro) => (
+                            <div key={logro.id} className="p-4 bg-white border border-[#DCE2E8] space-y-1.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <h4 className="text-sm font-bold text-[#111827]">{logro.title}</h4>
+                                <span className="px-2 py-0.5 text-[11px] font-bold bg-[#00355F] text-white shrink-0">
+                                  {logro.metricBadge}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[#4B5563] leading-relaxed">{logro.impactSummary}</p>
+                              <p className="text-[11px] font-mono-tabular text-[#6B7280]">
+                                {t(logro.category)} · {logro.achievedDate} · {t('Validado por')}: {logro.verifiedBy}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Viva-Voz Project Dossiers */}
+                    <div className="p-6 sm:p-8 space-y-4">
+                      <p className="text-xs font-bold text-[#00355F] uppercase tracking-wider flex items-center gap-1.5">
+                        <Quote className="w-4 h-4" />
+                        {t('Expediente de Proyectos: Beneficios y Experiencia "De Viva Voz"')}
+                      </p>
+                      <div className="space-y-4">
+                        {al.projectsOnBehalfOfFirm.map((proj) => {
+                          const vKey = `pub-${al.id}-${proj.projectCode}`;
+                          const isSpeakingThis = playingAllianceVoiceKey === vKey && isBotSpeaking;
+                          const respPct = proj.responseScore ?? al.overallResponseLevelPct ?? 98;
+                          const qualVal = proj.serviceQualityScore ?? al.overallServiceQualityScore ?? 4.9;
+                          const uxVal = proj.userExperienceScore ?? al.overallUserExperienceScore ?? 4.9;
+                          return (
+                            <div
+                              key={proj.projectCode}
+                              className="border border-[#DCE2E8] bg-white p-5 space-y-4"
+                            >
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular">
+                                    <span className="font-bold text-[#00355F]">{proj.projectCode}</span>
+                                    <span className="text-emerald-700 font-semibold">{proj.status}</span>
+                                    {proj.recordedAt && (
+                                      <span className="text-[#6B7280]">· {proj.recordedAt}</span>
+                                    )}
+                                  </div>
+                                  <h4 className="text-base font-bold text-[#111827] mt-0.5">{proj.title}</h4>
+                                  <p className="text-xs text-[#4B5563]">{proj.scope}</p>
+                                </div>
+
+                                {proj.liveVoiceQuote && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      if (isSpeakingThis) {
+                                        stopSpeaking();
+                                        setPlayingAllianceVoiceKey(null);
+                                        return;
+                                      }
+                                      setPlayingAllianceVoiceKey(vKey);
+                                      const speechScript = `${proj.clientOrPartnerSpokesperson || al.legalRep}, de ${al.companyName}, declara de viva voz sobre el proyecto ${proj.title}: "${proj.liveVoiceQuote}". Nivel de respuesta: ${respPct} por ciento. Calidad del servicio: ${qualVal} de 5 puntos. Experiencia de usuario: ${uxVal} de 5 puntos.`;
+                                      await speakNaturally(t(speechScript));
+                                      setPlayingAllianceVoiceKey(null);
+                                    }}
+                                    className={`px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 border shrink-0 ${
+                                      isSpeakingThis
+                                        ? 'bg-rose-700 text-white border-rose-700'
+                                        : 'bg-[#00355F] text-white border-[#00355F] hover:bg-[#06243F]'
+                                    }`}
+                                  >
+                                    {isSpeakingThis ? (
+                                      <Square className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <Volume2 className="w-3.5 h-3.5 text-[#A7C6ED]" />
+                                    )}
+                                    {t(isSpeakingThis ? 'Detener Audio' : 'Escuchar de Viva Voz')}
+                                  </button>
+                                )}
+                              </div>
+
+                              {proj.liveVoiceQuote && (
+                                <blockquote className="p-4 bg-[#F6F7F9] border-l-4 border-[#00355F] space-y-1.5">
+                                  <p className="text-sm italic text-[#111827] leading-relaxed">
+                                    “{proj.liveVoiceQuote}”
+                                  </p>
+                                  <footer className="text-xs font-semibold text-[#00355F]">
+                                    — {proj.clientOrPartnerSpokesperson || al.legalRep}
+                                  </footer>
+                                </blockquote>
+                              )}
+
+                              {Array.isArray(proj.benefitsObtained) && proj.benefitsObtained.length > 0 && (
+                                <div className="space-y-1.5">
+                                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                                    {t('Beneficios Obtenidos con JJM Tecnologías Innovadoras')}
+                                  </p>
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                    {proj.benefitsObtained.map((ben, bIdx) => (
+                                      <div
+                                        key={bIdx}
+                                        className="text-xs text-[#374151] flex items-start gap-2"
+                                      >
+                                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                        <span>{ben}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                                <div className="p-3 border border-[#DCE2E8] bg-[#F6F7F9]">
+                                  <p className="text-[11px] font-bold text-[#00355F] uppercase">
+                                    {t('Nivel de Respuesta')} · {respPct}%
+                                  </p>
+                                  <p className="text-xs text-[#4B5563] mt-0.5">
+                                    {proj.responseLevelLabel || t('Cumplimiento prioritario de SLA')}
+                                  </p>
+                                </div>
+                                <div className="p-3 border border-[#DCE2E8] bg-[#F6F7F9]">
+                                  <p className="text-[11px] font-bold text-amber-800 uppercase">
+                                    {t('Calidad del Servicio')} · {qualVal.toFixed(1)}/5.0
+                                  </p>
+                                  <p className="text-xs text-[#4B5563] mt-0.5">
+                                    {proj.serviceQualitySummary || t('Entregables verificados bajo norma')}
+                                  </p>
+                                </div>
+                                <div className="p-3 border border-[#DCE2E8] bg-[#F6F7F9]">
+                                  <p className="text-[11px] font-bold text-emerald-800 uppercase">
+                                    {t('Experiencia de Usuario')} · {uxVal.toFixed(1)}/5.0
+                                  </p>
+                                  <p className="text-xs text-[#4B5563] mt-0.5">
+                                    {proj.userExperienceNotes || t('Atención continua y comunicación transparente')}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </article>
+                ))}
             </div>
           </div>
 
           <div className="border border-[#DCE2E8] bg-[#F6F7F9] p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-5 space-y-3">
-              <p className="text-xs font-semibold text-[#00355F]">Mesa de Alianzas</p>
+              <p className="text-xs font-semibold text-[#00355F]">{t('Mesa de Alianzas')}</p>
               <h3 className="font-editorial text-2xl font-medium text-[#111827]">
-                Proponga una Alianza Institucional
+                {t('Proponga una Alianza Institucional')}
               </h3>
               <p className="text-sm text-[#4B5563] leading-relaxed">
-                Si representa a una empresa, universidad, cámara de comercio o fundación social, registre su iniciativa para evaluarla con nuestra dirección general.
+                {t('Si representa a una empresa, universidad, cámara de comercio o fundación social, registre su iniciativa para evaluarla con nuestra dirección general.')}
               </p>
             </div>
             <form onSubmit={handleAllianceSubmit} className="lg:col-span-7 space-y-3 bg-white p-6 border border-[#DCE2E8]">
@@ -914,13 +1303,13 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#DCE2E8] pb-6">
             <div>
               <p className="text-xs font-medium text-[#00355F]">
-                Briefings · Comunicados y Tecnología con Causa
+                {t('Briefings · Comunicados y Tecnología con Causa')}
               </p>
               <h1 className="font-editorial text-3xl sm:text-4xl font-medium text-[#111827] tracking-tight mt-1">
-                Publicaciones Oficiales e Insights JJM
+                {t('Publicaciones Oficiales e Insights JJM')}
               </h1>
               <p className="text-sm text-[#4B5563] mt-1">
-                Investigación ejecutiva, convocatorias de innovación y comunicados institucionales para nuestra comunidad global.
+                {t('Investigación ejecutiva, convocatorias de innovación y comunicados institucionales para nuestra comunidad global.')}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-xs text-[#4B5563]">
@@ -1050,10 +1439,10 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#DCE2E8] pb-6">
             <div>
               <p className="text-xs font-medium text-[#00355F]">
-                Atención Ejecutiva Encriptada · Seguimiento con Inteligencia Artificial
+                {t('Atención Ejecutiva Encriptada · Seguimiento con Inteligencia Artificial')}
               </p>
               <h1 className="font-editorial text-3xl sm:text-4xl font-medium text-[#111827] tracking-tight mt-1">
-                Contáctanos, Ubicación en Tiempo Real y Buzón de Quejas
+                {t('Contáctanos, Ubicación en Tiempo Real y Buzón de Quejas')}
               </h1>
             </div>
             <div className="flex items-center border border-[#DCE2E8] bg-[#F6F7F9] p-1 shrink-0">
@@ -1064,7 +1453,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                   contactMode === 'contacto' ? 'bg-[#00355F] text-white' : 'text-[#4B5563]'
                 }`}
               >
-                Formulario de Contacto
+                {t('Formulario de Contacto')}
               </button>
               <button
                 type="button"
@@ -1073,7 +1462,7 @@ export const PublicPortal: React.FC<PublicPortalProps> = ({
                   contactMode === 'buzon' ? 'bg-[#00355F] text-white' : 'text-[#4B5563]'
                 }`}
               >
-                Buzón de Quejas y Sugerencias
+                {t('Buzón de Quejas y Sugerencias')}
               </button>
             </div>
           </div>

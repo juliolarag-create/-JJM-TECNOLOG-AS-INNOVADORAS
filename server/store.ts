@@ -18,7 +18,11 @@ import type {
   ServiceOrder,
   SocialCategoryGroup,
   TraceabilityEvent,
+  VoiceLearningRule,
+  CalibratedVoiceProfile,
   WebAnalyticsState,
+  J2MVoiceCorpusItem,
+  J2MSelfReasoningRule,
 } from './types';
 
 export const socialCategoriesSeed: SocialCategoryGroup[] = [
@@ -1642,18 +1646,76 @@ class ServerStore {
       companyName: 'Nexus Cloud & CyberDefense México, S.A.P.I. de C.V.',
       rfc: 'NCC200512HT9',
       allianceType: 'Alianza Tecnológica Operativa (Co-Ejecución SOC, Nube y Jaqueo Ético)',
+      publicCategory: 'Tecnológica y Licenciamiento',
+      allianceSummary:
+        'Alianza estratégica especializada en centros SOC 24/7, ciberseguridad ofensiva y migraciones Zero-Trust multi-nube bajo dirección de JJM Tecnologías Innovadoras.',
+      publishToPublicPortal: true,
+      overallResponseLevelPct: 99,
+      overallServiceQualityScore: 4.96,
+      overallUserExperienceScore: 4.94,
+      achievements: [
+        {
+          id: 'LOG-ALI01-01',
+          title: '14 Contratos Corporativos Operados con 0 Brechas Críticas',
+          category: 'Impacto Tecnológico',
+          metricBadge: '99.95% SLA',
+          impactSummary:
+            'Cero incidentes de seguridad y cumplimiento puntual de SLA en monitoreo SOC 24/7 para banca, retail y manufactura.',
+          achievedDate: '2026-10-18',
+          verifiedBy: 'Dirección Técnica JJM & Auditoría SOC 2',
+        },
+        {
+          id: 'LOG-ALI01-02',
+          title: 'Reducción del 68% en Tiempo de Remediación Cloud',
+          category: 'Innovación I+D',
+          metricBadge: '-68% MTTR',
+          impactSummary:
+            'Automatización de respuesta ante vulnerabilidades en AWS, Azure y GCP integrando playbooks certificados.',
+          achievedDate: '2026-08-29',
+          verifiedBy: 'Gerencia de Jaqueo Ético JJM',
+        },
+      ],
       projectsOnBehalfOfFirm: [
         {
           projectCode: 'PR-ALI-101',
           title: 'Centro SOC 24/7 y Pentesting Multi-Nube para Sector Financiero',
           scope: 'Operación técnica conjunta bajo marca e ingeniería JJM Tecnologías Innovadoras',
           status: 'En Ejecución (86%)',
+          clientOrPartnerSpokesperson: 'Mtro. Ricardo Valdés Quintanilla · Director General Nexus Cloud',
+          liveVoiceQuote:
+            'Trabajar de la mano con JJM Tecnologías Innovadoras nos permitió multiplicar nuestra capacidad de respuesta ante amenazas críticas a menos de 8 minutos. De viva voz podemos confirmar que su metodología ISO/PMBOK y cercanía ejecutiva elevan la confianza de cada banco y financiera atendida.',
+          benefitsObtained: [
+            'Detección y contención de incidentes críticos en menos de 8 minutos continuos (24/7)',
+            'Ahorro del 32% en costos de licenciamiento y arquitectura multi-nube consolidada',
+            'Reportes ejecutivos automatizados listos para auditoría CNBV e ISO 27001',
+          ],
+          responseLevelLabel: 'Respuesta Inmediata < 8 min (99% cumplimiento SLA)',
+          responseScore: 99,
+          serviceQualityScore: 4.98,
+          serviceQualitySummary: 'Cero falsos positivos críticos y bitácoras auditadas semanalmente con la firma.',
+          userExperienceScore: 4.95,
+          userExperienceNotes: 'Tableros claros en tiempo real, trato ejecutivo humano y seguimiento proactivo.',
+          recordedAt: '2026-11-18',
         },
         {
           projectCode: 'PR-ALI-104',
           title: 'Migración AWS/Azure Zero-Trust para Corporativo Industrial',
           scope: 'Despliegue de firewalls, VPN y cifrado TLS/KMS',
           status: 'Activo',
+          clientOrPartnerSpokesperson: 'Ing. Fernanda Ríos · Líder de Arquitectura Cloud',
+          liveVoiceQuote:
+            'La coordinación con JJM fue impecable de principio a fin: migramos 42 cargas críticas sin una sola ventana de caída fuera de programa y nuestros usuarios operativos adoptaron el acceso Zero-Trust el mismo día.',
+          benefitsObtained: [
+            'Cero interrupciones no programadas durante la migración de 42 servidores productivos',
+            'Autenticación segura unificada para 1,400 colaboradores remotos y en planta',
+          ],
+          responseLevelLabel: 'Respuesta Prioritaria < 15 min (98% SLA)',
+          responseScore: 98,
+          serviceQualityScore: 4.94,
+          serviceQualitySummary: 'Arquitectura validada mediante pruebas de penetración previas a la puesta en producción.',
+          userExperienceScore: 4.92,
+          userExperienceNotes: 'Capacitación práctica al equipo interno sin fricción operativa.',
+          recordedAt: '2026-10-05',
         },
       ],
       servicesOffered: [
@@ -1713,12 +1775,56 @@ class ServerStore {
       companyName: 'Academia Global de Normatividad y Certificación S.C.',
       rfc: 'AGN180904KR2',
       allianceType: 'Alianza Académica e Internacional (ISO, CMMI DEV/5, PMI y DC-3)',
+      publicCategory: 'Universidades, Cámaras y Gobierno',
+      allianceSummary:
+        'Organismo evaluador y académico aliado para formación ejecutiva multi-idioma, emisión de constancias DC-3 STPS y acompañamiento en certificaciones ISO y CMMI DEV/5.',
+      publishToPublicPortal: true,
+      overallResponseLevelPct: 97,
+      overallServiceQualityScore: 4.92,
+      overallUserExperienceScore: 4.9,
+      achievements: [
+        {
+          id: 'LOG-ALI02-01',
+          title: '1,850 Certificados ISO y Constancias DC-3 Emitidas sin Observaciones',
+          category: 'Certificación y Calidad',
+          metricBadge: '1,850 Certs.',
+          impactSummary:
+            'Cobertura académica en 16 estados de México y Latinoamérica con aprobación del 98.4% en auditorías externas.',
+          achievedDate: '2026-11-05',
+          verifiedBy: 'Comité Académico JJM – AGN',
+        },
+        {
+          id: 'LOG-ALI02-02',
+          title: 'Despliegue de Aulas E-Learning con Traducción Simultánea',
+          category: 'Crecimiento Comercial',
+          metricBadge: '16 Estados',
+          impactSummary:
+            'Integración completa de diplomados ISO 9000 e ISO 45000 en la sala virtual JJM con constancias verificables por QR.',
+          achievedDate: '2026-09-14',
+          verifiedBy: 'Dirección de Capacitación JJM',
+        },
+      ],
       projectsOnBehalfOfFirm: [
         {
           projectCode: 'PR-ALI-202',
           title: 'Programa Nacional de Certificación ISO 9000:2015 e ISO 45000',
           scope: 'Emisión conjunta de certificados y capacitación ejecutiva multi-sede',
           status: 'Activo (14 empresas en curso)',
+          clientOrPartnerSpokesperson: 'Dra. Beatriz Castellanos Ortiz · Rectora Académica AGN',
+          liveVoiceQuote:
+            'Interactuar con JJM Tecnologías Innovadoras transformó nuestra velocidad para acreditar organizaciones: hoy entregamos diagnósticos previos en 48 horas y los participantes viven una experiencia formativa bilingüe, práctica y sin burocracia.',
+          benefitsObtained: [
+            'Reducción del 40% en el tiempo total de preparación hacia auditoría de certificación ISO',
+            'Emisión digital inmediata de constancias curriculares DC-3 y folios verificables',
+            'Acompañamiento consultivo personalizado por tamaño y giro de cada empresa',
+          ],
+          responseLevelLabel: 'Atención Académica y Diagnóstico < 24 hrs (97% SLA)',
+          responseScore: 97,
+          serviceQualityScore: 4.92,
+          serviceQualitySummary: 'Evaluaciones docentes promedio de 4.92/5 con trazabilidad documental impecable.',
+          userExperienceScore: 4.9,
+          userExperienceNotes: 'Plataforma e-learning intuitiva, pizarrón asistido por voz y materiales claros.',
+          recordedAt: '2026-11-12',
         },
       ],
       servicesOffered: [
@@ -1767,12 +1873,56 @@ class ServerStore {
       companyName: 'Fundación Inclusión Tecnológica con Causa A.C.',
       rfc: 'FIT210218PQ5',
       allianceType: 'Alianza de Impacto Social (Discapacidad, Adultos Mayores y Niñez)',
+      publicCategory: 'Fundaciones y Tecnología con Causa',
+      allianceSummary:
+        'Brazo social aliado encargado de llevar tecnología educativa, interpretación en lengua de señas con IA y equipamiento accesible a personas con discapacidad, adultos mayores y niñez vulnerable.',
+      publishToPublicPortal: true,
+      overallResponseLevelPct: 99,
+      overallServiceQualityScore: 4.97,
+      overallUserExperienceScore: 4.98,
+      achievements: [
+        {
+          id: 'LOG-ALI03-01',
+          title: '3,200+ Beneficiarios Activos en 18 Aulas Inclusivas',
+          category: 'Causa Social',
+          metricBadge: '3,200+ Personas',
+          impactSummary:
+            'Operación de 18 centros comunitarios con aulas e-learning accesibles, interpretación en lengua de señas y soporte humano.',
+          achievedDate: '2026-11-20',
+          verifiedBy: 'Patronato Fundación Inclusión & JJM',
+        },
+        {
+          id: 'LOG-ALI03-02',
+          title: '100% Transparencia Fiscal y Donataria Dictaminada',
+          category: 'Certificación y Calidad',
+          metricBadge: '100% Trazable',
+          impactSummary:
+            'Cada aportación generada desde cursos y proyectos JJM cuenta con recibo fiscal rastreable y evidencia de entrega social.',
+          achievedDate: '2026-10-01',
+          verifiedBy: 'Auditoría Externa Donatarias SAT',
+        },
+      ],
       projectsOnBehalfOfFirm: [
         {
           projectCode: 'PR-ALI-305',
           title: 'Aulas Inclusivas con Lengua de Señas IA y Accesibilidad WCAG',
           scope: 'Implementación de tecnología educativa con causa en 18 centros comunitarios',
           status: 'En Ejecución (95%)',
+          clientOrPartnerSpokesperson: 'Mtro. Ernesto Guzmán Solís · Director de Fundación Inclusión',
+          liveVoiceQuote:
+            'De viva voz celebramos la sensibilidad humana y precisión técnica de JJM Tecnologías Innovadoras: integraron lenguaje de señas en tiempo real y traductor en más de 200 idiomas sin barreras, logrando que adultos mayores y jóvenes sordomudos participen con total autonomía.',
+          benefitsObtained: [
+            'Accesibilidad universal inmediata para personas con discapacidad auditiva y adultos mayores',
+            'Donación automática y trazable de porcentaje de inscripciones a equipamiento comunitario',
+            'Soporte técnico cercano con respuesta en menos de 10 minutos durante sesiones en vivo',
+          ],
+          responseLevelLabel: 'Acompañamiento Social Inmediato (99% cumplimiento)',
+          responseScore: 99,
+          serviceQualityScore: 4.97,
+          serviceQualitySummary: 'Cumplimiento integral de accesibilidad WCAG AA y estabilidad audiovisual continua.',
+          userExperienceScore: 4.98,
+          userExperienceNotes: 'Calificación récord de UX por parte de beneficiarios, docentes y familias.',
+          recordedAt: '2026-11-21',
         },
       ],
       servicesOffered: [
@@ -2143,8 +2293,10 @@ class ServerStore {
     {
       id: 'PART-001',
       name: 'Dra. Sofía Mendoza Aguilar',
+      roleTitle: 'Directora Corporativa de Calidad ISO',
       email: 'sofia.mendoza@grupoindustrial.mx',
       phone: '+52 55 3810 4412',
+      website: 'www.grupoindustrialbajio.mx',
       company: 'Grupo Industrial del Bajío S.A.',
       city: 'Ciudad de México',
       country: 'México',
@@ -2178,8 +2330,10 @@ class ServerStore {
     {
       id: 'PART-002',
       name: 'Ing. Carlos Eduardo Ramírez',
+      roleTitle: 'Gerente de Ingeniería y Operaciones',
       email: 'c.ramirez@manufacturadelnorte.mx',
       phone: '+52 81 8340 2219',
+      website: 'www.manufacturadelnorte.mx',
       company: 'Manufactura del Norte S.A.',
       city: 'Monterrey, Nuevo León',
       country: 'México',
@@ -2211,8 +2365,10 @@ class ServerStore {
     {
       id: 'PART-003',
       name: 'Mtra. Lucía Fernández Paredes',
+      roleTitle: 'Coordinadora Académica NOM-035',
       email: 'l.fernandez@univtecnologica.edu.mx',
       phone: '+52 33 4120 9834',
+      website: 'www.univtecnologica.edu.mx',
       company: 'Universidad Tecnológica Metropolitana',
       city: 'Guadalajara, Jalisco',
       country: 'México',
@@ -2245,8 +2401,10 @@ class ServerStore {
     {
       id: 'PART-004',
       name: 'Lic. Javier Orozco Santamaría',
+      roleTitle: 'Arquitecto de Procesos Industriales',
       email: 'jorozco@iberoenergia.es',
       phone: '+34 612 440 918',
+      website: 'www.iberoenergia.es',
       company: 'IberoEnergía & Sistemas S.L.',
       city: 'Madrid',
       country: 'España',
@@ -2278,8 +2436,10 @@ class ServerStore {
     {
       id: 'PART-005',
       name: 'Ing. Camila Restrepo Álvarez',
+      roleTitle: 'Líder de Analítica Cloud e IA',
       email: 'crestrepo@andescloud.co',
       phone: '+57 310 558 1920',
+      website: 'www.andescloud.co',
       company: 'Andes Cloud & Analítica',
       city: 'Bogotá',
       country: 'Colombia',
@@ -2360,6 +2520,119 @@ class ServerStore {
       sentToSupervisor: true,
     },
   ];
+
+  public voiceLearningRules: VoiceLearningRule[] = [
+    {
+      id: 'VLR-01',
+      sourceTerm: 'Sistema de Gestión de Calidad ISO 9000',
+      preferredTranslation: 'ISO 9000 Quality Management System (QMS)',
+      targetLanguage: 'Inglés (EE. UU. / Global)',
+      contextNote: 'Terminología corporativa certificada en auditorías JJM',
+      usageCount: 14,
+      learnedAt: '2026-11-28 09:00',
+      origin: 'Entrenado por Usuario',
+    },
+    {
+      id: 'VLR-02',
+      sourceTerm: 'Constancia de Habilidades DC-3',
+      preferredTranslation: 'Certificate of Labor Skills (DC-3 / STPS)',
+      targetLanguage: 'Inglés (EE. UU. / Global)',
+      contextNote: 'Equivalencia normativa laboral mexicana para audiencias internacionales',
+      usageCount: 9,
+      learnedAt: '2026-11-29 11:30',
+      origin: 'Auto-Aprendizaje IA',
+    },
+    {
+      id: 'VLR-03',
+      sourceTerm: 'Tecnología con Causa Social',
+      preferredTranslation: 'Technologie à Impact Social',
+      targetLanguage: 'Francés',
+      contextNote: 'Lema institucional de JJM Tecnologías Innovadoras',
+      usageCount: 6,
+      learnedAt: '2026-11-30 16:45',
+      origin: 'Auto-Aprendizaje IA',
+    },
+  ];
+
+  public calibratedVoiceProfile: CalibratedVoiceProfile | null = null;
+
+  public agentJ2MVoiceCorpus: J2MVoiceCorpusItem[] = [];
+
+  public agentJ2MSelfReasoningRules: J2MSelfReasoningRule[] = [
+    {
+      id: 'J2M-COG-01',
+      stage: '1. Aclarar Dudas',
+      triggerContext: 'Preguntas iniciales sobre normas ISO, software, licencias o precios',
+      cognitiveHypothesis:
+        'Si el cliente recibe términos simples y cotidianos sin jerga técnica excesiva, comprende el beneficio en menos de 20 segundos.',
+      conversationalStrategy:
+        'Explicar cada solución en lenguaje humano directo con ejemplos prácticos del tamaño real de su empresa.',
+      evolutionNote: 'Base de autoconocimiento lingüístico multilingüe activada.',
+      confidenceScore: 96,
+      evolvedAt: '2026-12-01 09:00',
+    },
+    {
+      id: 'J2M-COG-02',
+      stage: '2. Realizar Cuestionamientos',
+      triggerContext: 'Después de responder una duda conceptual o técnica',
+      cognitiveHypothesis:
+        'Una pregunta abierta diagnóstica ayuda al cliente a identificar cuellos de botella operativos que aún no había medido.',
+      conversationalStrategy:
+        'Formular 1 cuestionamiento empático sobre su volumen de equipo, procesos críticos o metas de certificación del trimestre.',
+      evolutionNote: 'Ajustado para mantener naturalidad conversacional y escucha activa.',
+      confidenceScore: 94,
+      evolvedAt: '2026-12-01 09:15',
+    },
+    {
+      id: 'J2M-COG-03',
+      stage: '3. Reflexión de Valor',
+      triggerContext: 'Cuando el cliente duda entre posponer o invertir en transformación digital',
+      cognitiveHypothesis:
+        'Comparar el costo de no certificarse ni automatizar frente al retorno estimado despierta conciencia estratégica.',
+      conversationalStrategy:
+        'Invitar al cliente a reflexionar sobre el ahorro en retrabajos, protección de riesgos legales/cibernéticos y competitividad.',
+      evolutionNote: 'Integra criterios de mitigación preventiva PMBOK v8.',
+      confidenceScore: 95,
+      evolvedAt: '2026-12-01 09:30',
+    },
+    {
+      id: 'J2M-COG-04',
+      stage: '4. Concretizar',
+      triggerContext: 'Cliente convencido buscando alcance claro y tiempo de entrega',
+      cognitiveHypothesis:
+        'Presentar un paquete concreto de división, consultores/licencias e inversión exacta elimina la fricción de decisión.',
+      conversationalStrategy:
+        'Definir división exacta, alcance inicial y monto en MXN listo para cotización u orden de servicio.',
+      evolutionNote: 'Conectado al catálogo de 14 divisiones corporativas JJM.',
+      confidenceScore: 97,
+      evolvedAt: '2026-12-01 10:00',
+    },
+    {
+      id: 'J2M-COG-05',
+      stage: '5. Contratar',
+      triggerContext: 'Aceptación de propuesta o solicitud de facturación',
+      cognitiveHypothesis:
+        'Ofrecer agregado en 1 clic al carrito y modalidades flexibles (SPEI, MSI, CFDI 4.0) multiplica la tasa de cierre.',
+      conversationalStrategy:
+        'Habilitar el botón de contratación inmediata al Carrito de Compras y facturación SHCP persona física/moral.',
+      evolutionNote: 'Enlazado en tiempo real con el flujo de órdenes de servicio.',
+      confidenceScore: 98,
+      evolvedAt: '2026-12-01 10:20',
+    },
+    {
+      id: 'J2M-COG-06',
+      stage: '6. Experiencia -> Alianzas',
+      triggerContext: 'Finalización de orientación, cotización o contratación exitosa',
+      cognitiveHypothesis:
+        'Capturar el testimonio de viva voz del cliente en ese momento convierte clientes satisfechos en alianzas visibles al público.',
+      conversationalStrategy:
+        'Invitar amablemente a registrar su nivel de respuesta, calidad y experiencia de usuario para reflejarlo en Alianzas.',
+      evolutionNote: 'Sincronización directa con /api/public/alliances.',
+      confidenceScore: 95,
+      evolvedAt: '2026-12-01 10:45',
+    },
+  ];
 }
 
 export const store = new ServerStore();
+

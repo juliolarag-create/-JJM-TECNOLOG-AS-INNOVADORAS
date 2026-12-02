@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
-import { Lock, Eye, ArrowLeft } from 'lucide-react';
+import { Lock, Eye, ArrowLeft, Globe, Languages, Accessibility } from 'lucide-react';
 import { JJM_MARK_URL, companyIdentity } from './data/jjmCatalog';
+import { COUNTRY_LANGUAGE_PRESETS, WORLD_LANGUAGES_200 } from './data/worldLanguages200';
+import {
+  LanguageCompanionProvider,
+  useLanguageCompanion,
+} from './context/LanguageCompanionContext';
 import { PublicPortal } from './components/PublicPortal';
 import { JulioLaraAssistantView } from './components/JulioLaraAssistantModal';
 import { ConferenceAndElearningView, type DirectSessionLink } from './components/ConferenceAndElearning';
 import { MobileAppView } from './components/MobileAppView';
 import { AdminDashboard } from './components/AdminDashboard';
-import { FloatingJulioLaraDrawer } from './components/FloatingJulioLaraDrawer';
+import { OmnipresentVoiceCompanion } from './components/OmnipresentVoiceCompanion';
 import { ShoppingCartCheckout } from './components/ShoppingCartCheckout';
 import type { CartLineItem, PublicTab, WorkspaceMode } from './types';
 
@@ -18,7 +23,22 @@ const PUBLIC_NAV_ITEMS: { id: PublicTab; label: string }[] = [
   { id: 'contactanos', label: 'Contáctanos' },
 ];
 
-export default function App() {
+function AppShell() {
+  const {
+    countryPreset,
+    selectedLanguage,
+    selectedDialect,
+    autoTranslatePage,
+    isTranslatingPage,
+    setCountryByCode,
+    setLanguageByCode,
+    setSelectedDialect,
+    setAutoTranslatePage,
+    showGlobalSignBox,
+    setShowGlobalSignBox,
+    t,
+  } = useLanguageCompanion();
+
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('portal');
   const [activeTab, setActiveTab] = useState<PublicTab>('quienes-somos');
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -76,6 +96,7 @@ export default function App() {
   };
 
   const totalCartUnits = sharedCart.reduce((acc, item) => acc + item.quantity, 0);
+  const dialectOptions = Array.from(new Set([...countryPreset.dialects, selectedLanguage.nativeName]));
 
   return (
     <div
@@ -83,8 +104,92 @@ export default function App() {
         highContrast ? 'bg-white text-black contrast-125' : 'bg-white text-[#111827]'
       }`}
     >
-      {/* Institutional Goldman-style Header: Top Row (2x Logo + Title | Acceso Admin) & Always-Visible 5-Tab Bar Below */}
+      {/* Institutional Goldman-style Header: Country/Language Bar + Top Row (2x Logo + Title | Acceso Admin) + 5-Tab Bar */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#DCE2E8]">
+        {/* Visual Global Country / 215+ Language & Dialect / Sign Language Accessibility Strip */}
+        <div className="bg-[#00223E] text-white border-b border-[#1A4A73]">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#A7C6ED]">
+                <Globe className="w-3.5 h-3.5 text-emerald-300" />
+                {t('Traducción Automática por País (215+ Idiomas)')}
+              </span>
+              <select
+                aria-label="Seleccionar país para traducción automática"
+                value={countryPreset.countryCode}
+                onChange={(e) => setCountryByCode(e.target.value)}
+                className="px-2 py-0.5 bg-[#00355F] border border-[#7399C6]/50 text-white text-[11px] font-medium"
+              >
+                {COUNTRY_LANGUAGE_PRESETS.map((c) => (
+                  <option key={c.countryCode} value={c.countryCode}>
+                    {c.countryNameEs} ({c.countryCode})
+                  </option>
+                ))}
+              </select>
+
+              <span className="inline-flex items-center gap-1 text-[#A7C6ED]">
+                <Languages className="w-3.5 h-3.5" />
+              </span>
+              <select
+                aria-label="Seleccionar idioma entre más de 215 idiomas"
+                value={selectedLanguage.code}
+                onChange={(e) => setLanguageByCode(e.target.value)}
+                className="px-2 py-0.5 bg-[#00355F] border border-[#7399C6]/50 text-white text-[11px] font-medium max-w-[190px]"
+              >
+                {WORLD_LANGUAGES_200.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.nameEs} — {l.nativeName}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Seleccionar dialecto regional"
+                value={selectedDialect}
+                onChange={(e) => setSelectedDialect(e.target.value)}
+                className="hidden md:inline-block px-2 py-0.5 bg-[#00355F] border border-[#7399C6]/50 text-[#E2E8F0] text-[11px] max-w-[175px]"
+              >
+                {dialectOptions.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isTranslatingPage && (
+                <span className="text-[10px] text-amber-300 font-semibold animate-pulse">
+                  Traduciendo a {selectedLanguage.nameEs}...
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setAutoTranslatePage(!autoTranslatePage)}
+                className={`px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
+                  autoTranslatePage
+                    ? 'bg-emerald-700/80 border-emerald-400 text-white'
+                    : 'bg-[#06243F] border-[#1A4A73] text-[#CBD5E1]'
+                }`}
+              >
+                {autoTranslatePage ? 'Auto-Traducción ON' : 'Auto-Traducción OFF'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGlobalSignBox((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-semibold border transition-colors ${
+                  showGlobalSignBox
+                    ? 'bg-amber-400 text-[#00223E] border-white'
+                    : 'bg-[#00355F] text-amber-200 border-[#7399C6]/60 hover:bg-[#06243F]'
+                }`}
+              >
+                <Accessibility className="w-3 h-3" />
+                {t('Intérprete Señas (Sordomudos)')}
+              </button>
+            </div>
+          </div>
+        </div>
+
         {/* Row 1: 2x Transparent Monogram + JJM Tecnologías Innovadoras (Left) & Acceso Admin (Right) */}
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-4">
           <button
@@ -109,7 +214,7 @@ export default function App() {
             className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold bg-[#00355F] text-white hover:bg-[#06243F] transition-colors whitespace-nowrap shrink-0"
           >
             <Lock className="w-4 h-4 text-[#A7C6ED]" />
-            {workspaceMode === 'admin' ? 'Vista Pública' : 'Acceso Admin'}
+            {workspaceMode === 'admin' ? t('Vista Pública') : t('Acceso Admin')}
           </button>
         </div>
 
@@ -132,7 +237,7 @@ export default function App() {
                       : 'border-transparent text-[#374151] font-medium hover:text-[#00355F] hover:border-[#7399C6]'
                   }`}
                 >
-                  {item.label}
+                  {t(item.label)}
                 </button>
               );
             })}
@@ -153,7 +258,7 @@ export default function App() {
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#00355F] hover:underline whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              Regresar al Portal Corporativo
+              {t('Regresar al Portal Corporativo')}
             </button>
             <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm text-[#4B5563]">
               <button
@@ -161,7 +266,7 @@ export default function App() {
                 onClick={() => setWorkspaceMode('carrito-contratacion')}
                 className={`hover:text-[#00355F] ${workspaceMode === 'carrito-contratacion' ? 'font-bold text-[#00355F]' : ''}`}
               >
-                Carrito y Cotizador ({totalCartUnits})
+                {t('Carrito y Cotizador')} ({totalCartUnits})
               </button>
               <span aria-hidden="true">·</span>
               <button
@@ -169,7 +274,7 @@ export default function App() {
                 onClick={() => handleOpenJulioLara()}
                 className={`hover:text-[#00355F] ${workspaceMode === 'julio-lara' ? 'font-bold text-[#00355F]' : ''}`}
               >
-                IA & RV Ing. Julio Lara
+                {t('IA & RV Ing. Julio Lara')}
               </button>
               <span aria-hidden="true">·</span>
               <button
@@ -177,7 +282,7 @@ export default function App() {
                 onClick={() => setWorkspaceMode('conferencia-elearning')}
                 className={`hover:text-[#00355F] ${workspaceMode === 'conferencia-elearning' ? 'font-bold text-[#00355F]' : ''}`}
               >
-                Videoconferencia & E-Learning
+                {t('Videoconferencia & E-Learning')}
               </button>
               <span aria-hidden="true">·</span>
               <button
@@ -185,7 +290,7 @@ export default function App() {
                 onClick={() => setWorkspaceMode('app-movil')}
                 className={`hover:text-[#00355F] ${workspaceMode === 'app-movil' ? 'font-bold text-[#00355F]' : ''}`}
               >
-                App Móvil
+                {t('App Móvil')}
               </button>
             </div>
           </div>
@@ -259,10 +364,17 @@ export default function App() {
         )}
       </main>
 
-      {/* Omnipresent Floating AI Concierge Ing. Julio Lara on Public Views */}
-      {workspaceMode !== 'admin' && workspaceMode !== 'julio-lara' && (
-        <FloatingJulioLaraDrawer activeTab={activeTab} onOpenFullVR={handleOpenJulioLara} />
-      )}
+      {/* Always-Online Agente J2M 3D Animated AI Voice Chatbot + Sign/Mimicry + Multi-Language Session */}
+      <OmnipresentVoiceCompanion
+        workspaceMode={workspaceMode}
+        activeTab={activeTab}
+        onOpenFullVR={handleOpenJulioLara}
+        onAddCartItem={handleAddCartItem}
+        onOpenCart={() => {
+          setWorkspaceMode('carrito-contratacion');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
 
       {/* Institutional Midnight Navy Footer (Goldman Sachs Model) */}
       {workspaceMode !== 'admin' && (
@@ -280,7 +392,7 @@ export default function App() {
                   {companyIdentity.legalName}
                 </p>
                 <p className="text-sm text-[#A7C6ED]">
-                  Innovación · Tecnología · Transformación Digital · Atención: +52 55 4475 3194
+                  {t('Innovación · Tecnología · Transformación Digital')} · {t('Atención')}: +52 55 4475 3194
                 </p>
               </div>
             </div>
@@ -291,7 +403,7 @@ export default function App() {
                 className="inline-flex items-center gap-1.5 font-medium text-[#A7C6ED] hover:text-white transition-colors"
               >
                 <Eye className="w-4 h-4" />
-                {highContrast ? 'Contraste Estándar' : 'Accesibilidad Alto Contraste'}
+                {highContrast ? t('Contraste Estándar') : t('Accesibilidad Alto Contraste')}
               </button>
               <span aria-hidden="true">·</span>
               <span>© 2026 {companyIdentity.legalName}</span>
@@ -300,5 +412,13 @@ export default function App() {
         </footer>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <LanguageCompanionProvider>
+      <AppShell />
+    </LanguageCompanionProvider>
   );
 }

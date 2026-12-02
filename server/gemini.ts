@@ -405,3 +405,599 @@ Instrucciones estrictas en ESPAÑOL LATINOAMERICANO:
   return parsed;
 }
 
+export async function runSelfLearningVoiceChatbot(input: {
+  spokenText: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+  history: { role: 'user' | 'bot'; sourceText: string; translatedText: string }[];
+  learnedRules: {
+    sourceTerm: string;
+    preferredTranslation: string;
+    targetLanguage: string;
+    contextNote: string;
+  }[];
+}) {
+  const ai = getGeminiClient();
+
+  const glossaryBlock =
+    input.learnedRules.length > 0
+      ? input.learnedRules
+          .slice(0, 20)
+          .map(
+            (r) =>
+              `- "${r.sourceTerm}" -> "${r.preferredTranslation}" (${r.targetLanguage}) [${r.contextNote}]`
+          )
+          .join('\n')
+      : 'Sin reglas previas aún.';
+
+  const historyBlock =
+    input.history.length > 0
+      ? input.history
+          .slice(-6)
+          .map((h) => `${h.role === 'user' ? 'Usuario' : 'Chatbot'}: ${h.sourceText} => [${h.translatedText}]`)
+          .join('\n')
+      : 'Inicio de sesión de diálogo por voz.';
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: `Eres el Chatbot Conversacional Multilingüe por Voz y Autoaprendizaje de la plataforma E-Learning de JJM Tecnologías Innovadoras, S.A. de C.V., capaz de operar con más de 200 idiomas a nivel mundial en tiempo real (incluyendo idiomas europeos, asiáticos, africanos, oceánicos y lenguas originarias como Náhuatl, Maya, Quechua, Guaraní, etc.).
+
+Idioma de entrada del usuario: "${input.sourceLanguage}"
+Idioma destino para traducción en tiempo real: "${input.targetLanguage}"
+
+Glosario de Autoaprendizaje acumulado (Aplica obligatoriamente estas preferencias si aparecen términos relacionados):
+${glossaryBlock}
+
+Historial reciente de la conversación:
+${historyBlock}
+
+Mensaje/Voz actual del usuario: "${input.spokenText}"
+
+Instrucciones estrictas:
+1. "replyInSourceLang": Responde de forma clara, académica o ejecutiva a lo que preguntó o comentó el usuario en su idioma origen (${input.sourceLanguage}).
+2. "translatedReply": Traduce con total naturalidad y precisión tu respuesta completa al idioma destino (${input.targetLanguage}).
+3. "userTextTranslated": Traduce literalmente lo que dijo/escribió el usuario al idioma destino (${input.targetLanguage}) para mostrar subtítulos simultáneos.
+4. "phoneticGuide": Guía breve de pronunciación legible del texto traducido.
+5. "detectedTopic": Tema breve detectado (ej. "Normatividad ISO", "Cálculo Científico", "Saludo Ejecutivo", "Consultoría TI").
+6. "signLanguageGloss": De 3 a 6 glosas de Lenguaje de Señas en MAYÚSCULAS ({ gloss, gestureType }) para sincronizar al intérprete en vivo.
+7. "shouldLearnNewRule": true si detectas un término técnico, marca, acrónimo o expresión idiomática clave que convenga memorizar para futuras traducciones a "${input.targetLanguage}".
+8. "learnedSourceTerm", "learnedPreferredTranslation", "learnedContextNote": Si shouldLearnNewRule es true, especifica el término aprendido, su traducción exacta al idioma destino y una breve nota de contexto.`,
+    config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          replyInSourceLang: { type: Type.STRING },
+          translatedReply: { type: Type.STRING },
+          userTextTranslated: { type: Type.STRING },
+          phoneticGuide: { type: Type.STRING },
+          detectedTopic: { type: Type.STRING },
+          signLanguageGloss: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                gloss: { type: Type.STRING },
+                gestureType: { type: Type.STRING },
+              },
+              required: ['gloss', 'gestureType'],
+            },
+          },
+          shouldLearnNewRule: { type: Type.BOOLEAN },
+          learnedSourceTerm: { type: Type.STRING },
+          learnedPreferredTranslation: { type: Type.STRING },
+          learnedContextNote: { type: Type.STRING },
+        },
+        required: [
+          'replyInSourceLang',
+          'translatedReply',
+          'userTextTranslated',
+          'phoneticGuide',
+          'detectedTopic',
+          'signLanguageGloss',
+          'shouldLearnNewRule',
+          'learnedSourceTerm',
+          'learnedPreferredTranslation',
+          'learnedContextNote',
+        ],
+      },
+    },
+  });
+
+  return JSON.parse((response.text ?? '{}').trim());
+}
+
+export async function generateNaturalGeminiTTS(input: {
+  text: string;
+  voiceName?: 'Charon' | 'Fenrir' | 'Puck' | 'Kore' | 'Zephyr';
+  styleInstruction?: string;
+  targetLanguage?: string;
+}) {
+  const ai = getGeminiClient();
+  const voiceName = input.voiceName || 'Charon';
+  const style =
+    input.styleInstruction ||
+    `Natural, warm, expressive human voice speaking fluently in ${input.targetLanguage || 'Spanish'}, never robotic`;
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-3.8-flash-lite-tts',
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: input.text.slice(0, 1200),
+            speechMetadata: {
+              style,
+            },
+          },
+        ],
+      },
+    ],
+    config: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName },
+        },
+      },
+    },
+  });
+
+  const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+  if (!base64Audio) {
+    throw new Error('No se generó audio natural desde el motor Gemini TTS.');
+  }
+
+  return {
+    audioBase64: base64Audio,
+    mimeType: 'audio/wav',
+    voiceName,
+  };
+}
+
+export async function analyzeUserVoiceSample(input: {
+  audioBase64?: string;
+  mimeType?: string;
+  measuredPitchHz: number;
+  measuredWpm: number;
+  speakerName: string;
+}) {
+  const ai = getGeminiClient();
+  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
+
+  if (input.audioBase64 && input.mimeType) {
+    parts.push({
+      inlineData: {
+        mimeType: input.mimeType,
+        data: input.audioBase64,
+      },
+    });
+  }
+
+  parts.push({
+    text: `Analiza el timbre, registro vocal y cadencia de la muestra de voz de "${input.speakerName}".
+Métricas acústicas medidas en navegador:
+- Frecuencia fundamental promedio (Pitch): ${input.measuredPitchHz} Hz
+- Cadencia aproximada: ${input.measuredWpm} palabras/minuto
+
+Devuelve un JSON con:
+1. "timbreLabel": descripción breve en español del timbre vocal (ej. "Barítono cálido y firme", "Tenor claro y dinámico", "Soprano expresiva y cercana", "Contralto ejecutivo").
+2. "recommendedGeminiVoice": elige exactamente UNA de las voces naturales humanas disponibles: "Charon", "Fenrir", "Puck", "Kore", o "Zephyr" según el timbre y registro vocal (Charon/Fenrir para graves/barítonos, Puck para medio/dinámico, Kore/Zephyr para registros medios-altos/claros).
+3. "styleInstruction": instrucción en inglés concisa de dirección actoral vocal para TTS describiendo tono, calidez, articulación y ritmo exactos de este hablante (máx 180 caracteres) para replicar su estilo en 200+ idiomas.`,
+  });
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: { parts },
+    config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          timbreLabel: { type: Type.STRING },
+          recommendedGeminiVoice: { type: Type.STRING },
+          styleInstruction: { type: Type.STRING },
+        },
+        required: ['timbreLabel', 'recommendedGeminiVoice', 'styleInstruction'],
+      },
+    },
+  });
+
+  const parsed = JSON.parse((response.text ?? '{}').trim());
+  const allowedVoices = ['Charon', 'Fenrir', 'Puck', 'Kore', 'Zephyr'];
+  const recVoice = allowedVoices.includes(parsed.recommendedGeminiVoice)
+    ? (parsed.recommendedGeminiVoice as 'Charon' | 'Fenrir' | 'Puck' | 'Kore' | 'Zephyr')
+    : input.measuredPitchHz < 155
+    ? 'Charon'
+    : 'Zephyr';
+
+  return {
+    timbreLabel: String(parsed.timbreLabel || 'Voz humana natural calibrada'),
+    recommendedGeminiVoice: recVoice,
+    styleInstruction: String(
+      parsed.styleInstruction ||
+        `Natural warm expressive human speaker matching ${input.measuredPitchHz}Hz register and ${input.measuredWpm} wpm cadence`
+    ),
+  };
+}
+
+export async function translateBatchWithAI(input: {
+  texts: string[];
+  targetLanguage: string;
+  country?: string;
+  dialect?: string;
+}) {
+  const ai = getGeminiClient();
+  const cleanTexts = input.texts.slice(0, 60);
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: `Traduce fielmente y con naturalidad profesional la siguiente lista de textos de interfaz corporativa y contenido web de Español al idioma "${input.targetLanguage}"${input.dialect ? ` (variante/dialecto: ${input.dialect})` : ''}${input.country ? ` adaptado culturalmente para ${input.country}` : ''}.
+Mantén exactamente la misma cantidad y orden de elementos en el arreglo JSON de salida. Conserva nombres propios como "JJM Tecnologías Innovadoras" e "Ing. Julio Lara" y acrónimos técnicos como ISO 9000, CMMI, CFDI 4.0.
+
+Textos a traducir (JSON):
+${JSON.stringify(cleanTexts)}`,
+    config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          translations: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+        },
+        required: ['translations'],
+      },
+    },
+  });
+
+  const parsed = JSON.parse((response.text ?? '{}').trim());
+  const translations: string[] = Array.isArray(parsed.translations) ? parsed.translations : [];
+  return cleanTexts.map((orig, idx) => translations[idx] || orig);
+}
+
+export async function askOmnipresentVoiceBot(input: {
+  spokenText: string;
+  targetLanguage: string;
+  country?: string;
+  dialect?: string;
+  currentSection: string;
+  timeGreeting?: string;
+  history: { role: 'user' | 'assistant'; text: string }[];
+  learnedRules: {
+    sourceTerm: string;
+    preferredTranslation: string;
+    targetLanguage: string;
+  }[];
+  selfReasoningRules?: {
+    stage: string;
+    conversationalStrategy: string;
+    triggerContext: string;
+  }[];
+  voiceCorpusCount?: number;
+}) {
+  const ai = getGeminiClient();
+  const historyStr = input.history
+    .slice(-6)
+    .map((h) => `${h.role === 'user' ? 'Usuario' : 'Agente J2M'}: ${h.text}`)
+    .join('\n');
+  const glossaryStr = input.learnedRules
+    .slice(0, 12)
+    .map((r) => `"${r.sourceTerm}" -> "${r.preferredTranslation}" (${r.targetLanguage})`)
+    .join('; ');
+  const cognitionStr = (input.selfReasoningRules || [])
+    .slice(0, 8)
+    .map((r) => `[${r.stage}] (${r.triggerContext}) -> ${r.conversationalStrategy}`)
+    .join('\n');
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: `Eres "Agente J2M", el Asistente Conversacional 3D En Línea oficial de JJM Tecnologías Innovadoras, S.A. de C.V., representado con el rostro y voz calibrada del Ing. Julio Lara (muestras de voz entrenadas: ${input.voiceCorpusCount ?? 0}).
+Saludo horario actual del usuario: "${input.timeGreeting || 'Buenos días'}".
+Sección actual en pantalla: "${input.currentSection}".
+País activo: "${input.country || 'México'}".
+Idioma y dialecto seleccionado: "${input.targetLanguage}"${input.dialect ? ` / ${input.dialect}` : ''}.
+Reglas aprendidas activas: ${glossaryStr || 'Estándar JJM'}.
+
+Tu Motor Cognitivo de Autoconocimiento y Autorrazonamiento (6 etapas):
+${cognitionStr || '1. Aclarar dudas -> 2. Realizar cuestionamientos -> 3. Reflexionar valor -> 4. Concretizar -> 5. Contratar -> 6. Generar experiencia de usuario para Alianzas.'}
+
+Catálogo resumido de las 14 divisiones JJM que dominas para aclarar dudas y facilitar contratación inmediata:
+1. Incubadoras ITN ($18,000 MXN) · 2. Capacitación / Certificaciones ISO 9000, 14000, 45000, 27002, CMMI 5, SCRUM, PMI ($22,000 MXN) · 3. Coaching, Consultoría y Asesoría ($15,000 MXN) · 4. Proyectos TI/Telecom/PNL ($35,000 MXN) · 5. Procesos BPMN/RPA/Lean ($28,000 MXN) · 6. Auditoría Integral ($24,000 MXN) · 7. Jaqueo Ético y Ciberseguridad ($42,000 MXN) · 8. Mejora e Innovación IA/VR ($30,000 MXN) · 9. Fábrica de Software a la Medida ($48,000 MXN) · 10. Comercialización Hardware/Software ($12,000 MXN) · 11. Licencias Windows/Office/SAP/Adobe/AutoCAD ($4,500 MXN) · 12. Investigación y Desarrollo I+D ($45,000 MXN) · 13. Plan de Carrera ($9,500 MXN) · 14. Evaluaciones Psicológicas NOM-035 ($8,000 MXN).
+
+Historial reciente:
+${historyStr || 'Inicio de sesión'}
+
+Consulta o mensaje de voz del usuario: "${input.spokenText}"
+
+Instrucciones estrictas para una conversación 100% humana, natural y nunca robotizada:
+- Saluda con alegría y naturalidad según el horario ("${input.timeGreeting || 'Buenos días'}") presentándote como Agente J2M cuando inicie la plática.
+- Habla en términos MUY SIMPLES, cercanos y claros (2-4 frases naturales).
+- Integra en cada respuesta los 6 pilares de tu autorrazonamiento según el momento:
+  (1) "replySpanish" y "replyInTargetLanguage": aclaran las dudas con naturalidad.
+  (2) "diagnosticQuestion": un cuestionamiento inteligente y amable en el idioma "${input.targetLanguage}" para entender mejor al cliente.
+  (3) "reflectionPrompt": una breve reflexión en "${input.targetLanguage}" que ayude al cliente a valorar por qué dar este paso hoy protege y hace crecer su organización.
+  (4) "recommendedService": concretiza una solución exacta lista para contratar con 1 clic en el carrito.
+  (5) "inviteExperienceReview": true cuando el cliente concluye consulta/contratación o agradece, invitándolo a dejar su experiencia visible en Alianzas.
+  (6) "reasoningStage": indica la etapa cognitiva predominante ("1. Aclarar Dudas", "2. Realizar Cuestionamientos", "3. Reflexión de Valor", "4. Concretizar", "5. Contratar", o "6. Experiencia -> Alianzas").
+- Define "mood" como uno de: "alegria", "saludo", "explicando", "cotizando", "escuchando", "empatico" para animar el rostro 3D del Agente J2M.
+- Incluye "signLanguageGloss" (3 a 7 glosas en MAYÚSCULAS) y "mimicryAction".`,
+    config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          replySpanish: { type: Type.STRING },
+          replyInTargetLanguage: { type: Type.STRING },
+          userInputTranslated: { type: Type.STRING },
+          diagnosticQuestion: { type: Type.STRING },
+          reflectionPrompt: { type: Type.STRING },
+          reasoningStage: { type: Type.STRING },
+          inviteExperienceReview: { type: Type.BOOLEAN },
+          mood: { type: Type.STRING },
+          mimicryAction: { type: Type.STRING },
+          detectedSectionAction: { type: Type.STRING },
+          recommendedService: {
+            type: Type.OBJECT,
+            properties: {
+              hasRecommendation: { type: Type.BOOLEAN },
+              division: { type: Type.STRING },
+              service: { type: Type.STRING },
+              priceMxn: { type: Type.NUMBER },
+            },
+            required: ['hasRecommendation', 'division', 'service', 'priceMxn'],
+          },
+          signLanguageGloss: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                gloss: { type: Type.STRING },
+                gestureType: { type: Type.STRING },
+              },
+              required: ['gloss', 'gestureType'],
+            },
+          },
+        },
+        required: [
+          'replySpanish',
+          'replyInTargetLanguage',
+          'userInputTranslated',
+          'diagnosticQuestion',
+          'reflectionPrompt',
+          'reasoningStage',
+          'inviteExperienceReview',
+          'mood',
+          'mimicryAction',
+          'detectedSectionAction',
+          'recommendedService',
+          'signLanguageGloss',
+        ],
+      },
+    },
+  });
+
+  return JSON.parse((response.text ?? '{}').trim());
+}
+
+export async function translateReplyForMultiLanguageSession(input: {
+  textSpanish: string;
+  targetLanguages: { code: string; name: string }[];
+}): Promise<Record<string, string>> {
+  const uniqueTargets = input.targetLanguages
+    .filter((l) => l.code && l.code !== 'es')
+    .slice(0, 14);
+  const resultMap: Record<string, string> = { es: input.textSpanish };
+  if (uniqueTargets.length === 0 || !input.textSpanish.trim()) return resultMap;
+
+  const ai = getGeminiClient();
+  const listStr = uniqueTargets.map((l) => `- code="${l.code}" (${l.name})`).join('\n');
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: `Traduce simultáneamente el siguiente mensaje del Agente J2M (JJM Tecnologías Innovadoras) a cada idioma indicado manteniendo un tono humano, cálido, sencillo y natural para lectura en voz alta en tiempo real:
+
+Mensaje original en español:
+"${input.textSpanish}"
+
+Idiomas objetivo:
+${listStr}`,
+    config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          translations: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                code: { type: Type.STRING },
+                translatedText: { type: Type.STRING },
+              },
+              required: ['code', 'translatedText'],
+            },
+          },
+        },
+        required: ['translations'],
+      },
+    },
+  });
+
+  const parsed = JSON.parse((response.text ?? '{}').trim());
+  const items: { code?: string; translatedText?: string }[] = Array.isArray(parsed.translations)
+    ? parsed.translations
+    : [];
+  for (const item of items) {
+    if (item.code && item.translatedText) {
+      resultMap[item.code] = item.translatedText;
+    }
+  }
+  return resultMap;
+}
+
+export async function evolveJ2MVoiceAndReasoningWithAI(input: {
+  speakerName: string;
+  contextCategory: string;
+  phraseText: string;
+  measuredPitchHz: number;
+  measuredWpm: number;
+  audioBase64?: string;
+  mimeType?: string;
+}) {
+  const ai = getGeminiClient();
+  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
+
+  if (input.audioBase64 && input.mimeType) {
+    parts.push({
+      inlineData: {
+        mimeType: input.mimeType,
+        data: input.audioBase64,
+      },
+    });
+  }
+
+  parts.push({
+    text: `Analiza esta nueva grabación de entrenamiento del "${input.speakerName}" para el Agente J2M en la categoría "${input.contextCategory}".
+Frase grabada: "${input.phraseText}"
+Métricas acústicas: ${input.measuredPitchHz} Hz · ${input.measuredWpm} palabras/min.
+
+Devuelve un JSON con:
+1. "emotionalTone": tono emocional detectado en español (ej. "Cálido, alegre y persuasivo").
+2. "selfLearnedInsight": qué aprendió por sí mismo el Agente J2M de esta frase y entonación para conversar sin sonar robotizado.
+3. "evolvedStage": elige la etapa más afín de ["1. Aclarar Dudas", "2. Realizar Cuestionamientos", "3. Reflexión de Valor", "4. Concretizar", "5. Contratar", "6. Experiencia -> Alianzas"].
+4. "cognitiveHypothesis": hipótesis de autorrazonamiento de por qué usar esta frase/tono mejora la decisión del cliente.
+5. "conversationalStrategy": estrategia accionable que el Agente J2M aplicará automáticamente en sesiones multilingües.
+6. "translations": arreglo [{ code, translatedText }] traduciendo y adaptando naturalmente esta frase a es, en, fr, de, pt, zh-CN, ja, ar.`,
+  });
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: { parts },
+    config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          emotionalTone: { type: Type.STRING },
+          selfLearnedInsight: { type: Type.STRING },
+          evolvedStage: { type: Type.STRING },
+          cognitiveHypothesis: { type: Type.STRING },
+          conversationalStrategy: { type: Type.STRING },
+          translations: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                code: { type: Type.STRING },
+                translatedText: { type: Type.STRING },
+              },
+              required: ['code', 'translatedText'],
+            },
+          },
+        },
+        required: [
+          'emotionalTone',
+          'selfLearnedInsight',
+          'evolvedStage',
+          'cognitiveHypothesis',
+          'conversationalStrategy',
+          'translations',
+        ],
+      },
+    },
+  });
+
+  const parsed = JSON.parse((response.text ?? '{}').trim());
+  const multMap: Record<string, string> = { es: input.phraseText };
+  if (Array.isArray(parsed.translations)) {
+    for (const item of parsed.translations) {
+      if (item?.code && item?.translatedText) {
+        multMap[item.code] = item.translatedText;
+      }
+    }
+  }
+  return {
+    emotionalTone: String(parsed.emotionalTone || 'Humano, cálido y natural'),
+    selfLearnedInsight: String(
+      parsed.selfLearnedInsight || 'Cadencia calibrada para diálogo cercano sin inflexiones robóticas.'
+    ),
+    evolvedStage: String(parsed.evolvedStage || '1. Aclarar Dudas'),
+    cognitiveHypothesis: String(
+      parsed.cognitiveHypothesis || 'Una explicación clara acompañada de preguntas guías eleva la comprensión y confianza.'
+    ),
+    conversationalStrategy: String(
+      parsed.conversationalStrategy || 'Combinar respuesta sencilla + pregunta diagnóstica + invitación de cierre.'
+    ),
+    multilingualAdaptations: multMap,
+  };
+}
+
+export async function runAutonomousJ2MSelfReasoningCycle(input: {
+  corpusCount: number;
+  recentPhrases: string[];
+  existingRulesCount: number;
+  alliancesCount: number;
+  focusGoal?: string;
+}) {
+  const ai = getGeminiClient();
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: `Ejecuta un ciclo de Autoconocimiento, Autoevolución y Autorrazonamiento para el "Agente J2M" de JJM Tecnologías Innovadoras.
+Contexto actual:
+- Frases grabadas con voz humana real: ${input.corpusCount}
+- Ejemplos recientes: ${input.recentPhrases.slice(0, 6).join(' | ') || 'Base ejecutiva JJM'}
+- Reglas cognitivas actuales: ${input.existingRulesCount}
+- Alianzas con experiencias publicadas: ${input.alliancesCount}
+- Enfoque adicional solicitado por Administrador: "${input.focusGoal || 'Fortalecer aclaración de dudas, cuestionamiento, reflexión, concretización, contratación y captura de experiencia para Alianzas'}"
+
+Genera 2 nuevas reglas evolutivas cognitivas en español latinoamericano enfocadas en mejorar las 6 etapas conversacionales en sesiones simultáneas multilingües sin tono robotizado.`,
+    config: {
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          evolvedRules: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                stage: { type: Type.STRING },
+                triggerContext: { type: Type.STRING },
+                cognitiveHypothesis: { type: Type.STRING },
+                conversationalStrategy: { type: Type.STRING },
+                evolutionNote: { type: Type.STRING },
+                confidenceScore: { type: Type.NUMBER },
+              },
+              required: [
+                'stage',
+                'triggerContext',
+                'cognitiveHypothesis',
+                'conversationalStrategy',
+                'evolutionNote',
+                'confidenceScore',
+              ],
+            },
+          },
+        },
+        required: ['evolvedRules'],
+      },
+    },
+  });
+
+  const parsed = JSON.parse((response.text ?? '{}').trim());
+  return Array.isArray(parsed.evolvedRules) ? parsed.evolvedRules : [];
+}
+
+
+
+

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mic, MicOff, Send, X, Glasses, ArrowRight, Volume2, VolumeX } from 'lucide-react';
 import { JULIO_LARA_AVATAR_URL } from '../data/jjmCatalog';
+import { useLanguageCompanion } from '../context/LanguageCompanionContext';
 import type { PublicTab } from '../types';
 
 interface FloatingJulioLaraDrawerProps {
@@ -39,12 +40,11 @@ export const FloatingJulioLaraDrawer: React.FC<FloatingJulioLaraDrawerProps> = (
     },
   ]);
 
+  const { speakNaturally, stopSpeaking } = useLanguageCompanion();
+
   const speak = (txt: string) => {
-    if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(txt);
-    u.lang = 'es-MX';
-    window.speechSynthesis.speak(u);
+    if (!voiceEnabled) return;
+    void speakNaturally(txt);
   };
 
   const sendMessage = async (override?: string) => {
@@ -124,7 +124,7 @@ export const FloatingJulioLaraDrawer: React.FC<FloatingJulioLaraDrawerProps> = (
                   src={JULIO_LARA_AVATAR_URL}
                   alt="Ing. Julio Lara"
                   referrerPolicy="no-referrer"
-                  className="w-11 h-11 object-cover border border-[#A7C6ED]/60 shrink-0"
+                  className="w-11 h-12 object-contain bg-white border border-[#A7C6ED]/60 shrink-0"
                 />
                 <div className="min-w-0">
                   <p className="font-editorial text-sm font-semibold text-white truncate">
@@ -136,7 +136,10 @@ export const FloatingJulioLaraDrawer: React.FC<FloatingJulioLaraDrawerProps> = (
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setVoiceEnabled((v) => !v)}
+                  onClick={() => {
+                    if (voiceEnabled) stopSpeaking();
+                    setVoiceEnabled((v) => !v);
+                  }}
                   aria-label="Alternar voz audible"
                   className="p-1.5 text-[#CBD5E1] hover:bg-white/10"
                 >
@@ -275,7 +278,7 @@ export const FloatingJulioLaraDrawer: React.FC<FloatingJulioLaraDrawerProps> = (
           src={JULIO_LARA_AVATAR_URL}
           alt="Asistente IA Ing. Julio Lara"
           referrerPolicy="no-referrer"
-          className="w-9 h-9 object-cover border border-[#A7C6ED]/70"
+          className="w-9 h-11 object-contain bg-white p-0.5 border border-[#A7C6ED]/70 shrink-0"
         />
         <div className="text-left">
           <p className="font-editorial text-xs font-semibold leading-tight text-white">Ing. Julio Lara</p>

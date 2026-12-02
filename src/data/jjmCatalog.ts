@@ -19,7 +19,8 @@ export const JJM_MARK_URL = '/assets/jjm_mark_transparent.png';
 export const JJM_SOCIAL_REFERENCE_URL =
   '/assets/aistudio/JJM_Redes_Sociales__v_1.0_09_11_2026_c10b420f.png';
 export const HERO_IMAGE_URL = '/src/assets/images/hero_jjm_executive_1795782181974.jpg';
-export const JULIO_LARA_AVATAR_URL = '/src/assets/images/avatar_julio_lara_1795782180685.jpg';
+export const JULIO_LARA_AVATAR_URL =
+  '/assets/aistudio/Foto_CEO_Traje_Abierto_WEB_v_1.0_27_11_2026_50c28c77.png';
 export const VR_SHOWROOM_IMAGE_URL = '/src/assets/images/vr_showroom_tech_1795782180750.jpg';
 export const ELEARNING_STUDIO_URL = '/src/assets/images/elearning_studio_1795782181465.jpg';
 export const ALLIANCE_IMPACT_IMAGE_URL = '/src/assets/images/alliance_global_impact_1795783557164.jpg';

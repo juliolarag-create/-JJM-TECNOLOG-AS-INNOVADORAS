@@ -23,6 +23,7 @@ import {
   corporateDivisions,
   paymentSchemes,
 } from '../data/jjmCatalog';
+import { useLanguageCompanion } from '../context/LanguageCompanionContext';
 import type { ServiceOrder } from '../types';
 
 interface JulioLaraProps {
@@ -103,6 +104,8 @@ export const JulioLaraAssistantView: React.FC<JulioLaraProps> = ({
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
+  const { speakNaturally, stopSpeaking } = useLanguageCompanion();
+
   useEffect(() => {
     if (preselectedService) {
       setCart((prev) => {
@@ -118,15 +121,9 @@ export const JulioLaraAssistantView: React.FC<JulioLaraProps> = ({
   }, [messages]);
 
   const speakText = (text: string) => {
-    if (!voiceOutput || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'es-MX';
-    utterance.rate = 1.02;
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-    window.speechSynthesis.speak(utterance);
+    if (!voiceOutput) return;
+    setIsSpeaking(true);
+    void speakNaturally(text).finally(() => setIsSpeaking(false));
   };
 
   const handleSend = async (overrideText?: string) => {
@@ -265,12 +262,12 @@ export const JulioLaraAssistantView: React.FC<JulioLaraProps> = ({
           className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-b border-[#1A4A73] pb-6"
         >
           <div className="flex items-center gap-5">
-            <div className="relative shrink-0">
+            <div className="relative shrink-0 bg-white border border-[#7399C6]/70 shadow-lg p-1">
               <img
                 src={JULIO_LARA_AVATAR_URL}
-                alt="Ing. Julio Lara — Asistente IA y RV"
+                alt="Ing. Julio Lara — Imagen Plana Dirección Digitalizada IA y RV"
                 referrerPolicy="no-referrer"
-                className="w-20 h-20 object-cover border border-[#7399C6]/70 shadow-lg"
+                className="w-20 h-24 object-contain"
               />
             </div>
             <div>
@@ -322,7 +319,10 @@ export const JulioLaraAssistantView: React.FC<JulioLaraProps> = ({
 
             <button
               type="button"
-              onClick={() => setVoiceOutput((v) => !v)}
+              onClick={() => {
+                if (voiceOutput) stopSpeaking();
+                setVoiceOutput((v) => !v);
+              }}
               className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium border border-[#1A4A73] bg-[#00223E] text-[#E2E8F0] hover:border-[#A7C6ED] whitespace-nowrap shrink-0"
             >
               {voiceOutput ? <Volume2 className="w-4 h-4 text-[#A7C6ED]" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
@@ -361,14 +361,31 @@ export const JulioLaraAssistantView: React.FC<JulioLaraProps> = ({
                 <div className="absolute inset-0 bg-gradient-to-t from-[#001B33] via-[#00223E]/55 to-transparent" />
 
                 <div className="absolute inset-0 p-5 sm:p-6 flex flex-col justify-between">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs text-sky-300 font-mono-tabular">
-                      <Compass className="w-4 h-4" />
-                      <span>SALA ESPACIAL RV · {VR_STAGES[vrStageIdx].label}</span>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-xs text-sky-300 font-mono-tabular">
+                        <Compass className="w-4 h-4" />
+                        <span>SALA ESPACIAL RV · {VR_STAGES[vrStageIdx].label}</span>
+                      </div>
+                      <span className="inline-block text-[11px] text-slate-300 font-mono-tabular">
+                        ENTORNO RV 360° · RETRATO PLANO DE DIRECCIÓN DIGITALIZADA
+                      </span>
                     </div>
-                    <span className="text-xs text-slate-300 font-mono-tabular">
-                      360° INTERACTIVO · MUEVA EL CURSOR PARA EXPLORAR
-                    </span>
+
+                    {/* Explicit Flat 2D Portrait of Ing. Julio Lara inside Digitalized Direction & VR */}
+                    <div className="flex items-center gap-2.5 bg-[#001B33]/90 border border-[#7399C6]/70 px-2.5 py-2 shrink-0">
+                      <img
+                        src={JULIO_LARA_AVATAR_URL}
+                        alt="Ing. Julio Lara — Retrato Plano"
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-16 object-contain bg-white p-0.5 border border-[#A7C6ED]/60 shrink-0"
+                      />
+                      <div className="text-left">
+                        <p className="text-[11px] font-bold text-white leading-tight">Ing. Julio Lara</p>
+                        <p className="text-[10px] text-[#A7C6ED] leading-tight">Dirección Digitalizada</p>
+                        <p className="text-[9px] text-emerald-300 font-mono-tabular mt-0.5">Vista Plana 2D</p>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Stage-dependent VR Overlay */}
@@ -465,7 +482,7 @@ export const JulioLaraAssistantView: React.FC<JulioLaraProps> = ({
                     src={JULIO_LARA_AVATAR_URL}
                     alt="Ing. Julio Lara"
                     referrerPolicy="no-referrer"
-                    className="w-9 h-9 rounded-xl object-cover border border-sky-400/50"
+                    className="w-10 h-12 object-contain bg-white p-0.5 border border-sky-400/50 shrink-0"
                   />
                   <div>
                     <h2 className="text-sm font-bold text-white">Diálogo Ejecutivo IA — Ing. Julio Lara</h2>

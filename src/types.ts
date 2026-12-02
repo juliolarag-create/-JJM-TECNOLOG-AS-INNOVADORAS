@@ -199,6 +199,17 @@ export interface ElearningChatAttachment {
   sizeLabel: string;
 }
 
+export interface ElearningChatPollOption {
+  id: string;
+  text: string;
+  votes: number;
+}
+
+export interface ElearningChatPoll {
+  question: string;
+  options: ElearningChatPollOption[];
+}
+
 export interface ElearningSession {
   id: string;
   title: string;
@@ -214,6 +225,9 @@ export interface ElearningSession {
     text: string;
     translatedText?: string;
     targetLang?: string;
+    linkUrl?: string;
+    expressionTag?: string;
+    poll?: ElearningChatPoll;
     attachment?: ElearningChatAttachment;
     timestamp: string;
   }[];
@@ -405,17 +419,54 @@ export interface InternalStaffMember {
   phone: string;
 }
 
+export interface AllianceProjectTestimonial {
+  projectCode: string;
+  title: string;
+  scope: string;
+  status: string;
+  clientOrPartnerSpokesperson?: string;
+  liveVoiceQuote?: string;
+  benefitsObtained?: string[];
+  responseLevelLabel?: string;
+  responseScore?: number;
+  serviceQualityScore?: number;
+  serviceQualitySummary?: string;
+  userExperienceScore?: number;
+  userExperienceNotes?: string;
+  recordedAt?: string;
+}
+
+export interface AllianceAchievement {
+  id: string;
+  title: string;
+  category:
+    | 'Impacto Tecnológico'
+    | 'Certificación y Calidad'
+    | 'Causa Social'
+    | 'Crecimiento Comercial'
+    | 'Innovación I+D';
+  metricBadge: string;
+  impactSummary: string;
+  achievedDate: string;
+  verifiedBy: string;
+}
+
 export interface AlliancePartnerCompany {
   id: string;
   companyName: string;
   rfc: string;
   allianceType: string;
-  projectsOnBehalfOfFirm: {
-    projectCode: string;
-    title: string;
-    scope: string;
-    status: string;
-  }[];
+  publicCategory?:
+    | 'Tecnológica y Licenciamiento'
+    | 'Universidades, Cámaras y Gobierno'
+    | 'Fundaciones y Tecnología con Causa';
+  allianceSummary?: string;
+  publishToPublicPortal?: boolean;
+  overallResponseLevelPct?: number;
+  overallServiceQualityScore?: number;
+  overallUserExperienceScore?: number;
+  achievements?: AllianceAchievement[];
+  projectsOnBehalfOfFirm: AllianceProjectTestimonial[];
   servicesOffered: string[];
   legalRep: string;
   corporateHistory?: CareerMilestone[];
@@ -483,8 +534,10 @@ export interface ParticipantAttendanceEntry {
 export interface RegisteredParticipant {
   id: string;
   name: string;
+  roleTitle?: string;
   email: string;
   phone: string;
+  website?: string;
   company: string;
   city: string;
   country: string;
@@ -571,4 +624,79 @@ export interface ScientificBoardResult {
   chartData: { label: string; value: number; unit: string }[];
   voiceExplanation: string;
 }
+
+export interface VoiceLearningRule {
+  id: string;
+  sourceTerm: string;
+  preferredTranslation: string;
+  targetLanguage: string;
+  contextNote: string;
+  usageCount: number;
+  learnedAt: string;
+  origin: 'Auto-Aprendizaje IA' | 'Entrenado por Usuario';
+}
+
+export interface VoiceChatbotTurnResult {
+  replyInSourceLang: string;
+  translatedReply: string;
+  userTextTranslated: string;
+  phoneticGuide: string;
+  detectedTopic: string;
+  signLanguageGloss: { gloss: string; gestureType: string }[];
+  newlyLearnedRule?: VoiceLearningRule | null;
+  totalLearnedRules: number;
+}
+
+export interface CalibratedVoiceProfile {
+  id: string;
+  speakerName: string;
+  basePitchHz: number;
+  cadenceWpm: number;
+  timbreLabel: string;
+  recommendedGeminiVoice: 'Charon' | 'Fenrir' | 'Puck' | 'Kore' | 'Zephyr';
+  styleInstruction: string;
+  samplesCount: number;
+  calibratedAt: string;
+  useUserVoiceClone: boolean;
+}
+
+export interface J2MVoiceCorpusItem {
+  id: string;
+  speakerName: string;
+  contextCategory:
+    | 'Saludo y Empatía'
+    | 'Aclarar Dudas'
+    | 'Cuestionamiento Estratégico'
+    | 'Reflexión de Valor'
+    | 'Concretización y Contratación'
+    | 'Experiencia de Usuario y Alianzas';
+  phraseText: string;
+  measuredPitchHz: number;
+  measuredWpm: number;
+  timbreLabel: string;
+  emotionalTone: string;
+  audioDataUrl?: string;
+  selfLearnedInsight: string;
+  multilingualAdaptations: Record<string, string>;
+  recordedAt: string;
+}
+
+export interface J2MSelfReasoningRule {
+  id: string;
+  stage:
+    | '1. Aclarar Dudas'
+    | '2. Realizar Cuestionamientos'
+    | '3. Reflexión de Valor'
+    | '4. Concretizar'
+    | '5. Contratar'
+    | '6. Experiencia -> Alianzas';
+  triggerContext: string;
+  cognitiveHypothesis: string;
+  conversationalStrategy: string;
+  evolutionNote: string;
+  confidenceScore: number;
+  evolvedAt: string;
+}
+
+
 

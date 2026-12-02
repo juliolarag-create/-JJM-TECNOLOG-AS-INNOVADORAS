@@ -8,13 +8,27 @@ import { createServer as createViteServer } from 'vite';
 import { store } from './server/store';
 import {
   analyzeContactWithAI,
+  analyzeUserVoiceSample,
   askJulioLaraAssistant,
+  askOmnipresentVoiceBot,
+  evolveJ2MVoiceAndReasoningWithAI,
   generateAdminExecutiveInsights,
+  generateNaturalGeminiTTS,
+  runAutonomousJ2MSelfReasoningCycle,
   runSelfLearningOptimization,
+  runSelfLearningVoiceChatbot,
   solveScientificBoardWithAI,
+  translateBatchWithAI,
   translateRealtimeWithSignGloss,
+  translateReplyForMultiLanguageSession,
 } from './server/gemini';
-import type { Pmbok8RiskItem, WhiteboardStroke } from './server/types';
+import type {
+  AlliancePartnerCompany,
+  J2MSelfReasoningRule,
+  J2MVoiceCorpusItem,
+  Pmbok8RiskItem,
+  WhiteboardStroke,
+} from './server/types';
 
 const PORT = 3000;
 
@@ -116,13 +130,102 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 
 interface ClientMeta {
+  id: string;
   ws: WebSocket;
   room: string;
   userName: string;
   isAdmin: boolean;
+  g2mRoom?: string;
+}
+
+interface G2MParticipant {
+  id: string;
+  userName: string;
+  langCode: string;
+  langName: string;
+  dialect: string;
+  joinedAt: string;
+}
+
+interface G2MRoomMessage {
+  id: string;
+  sender: string;
+  isBot: boolean;
+  sourceLangCode: string;
+  originalText: string;
+  translationsByLang: Record<string, string>;
+  diagnosticQuestion?: string;
+  reflectionPrompt?: string;
+  reasoningStage?: string;
+  inviteExperienceReview?: boolean;
+  mood?: string;
+  mimicryAction?: string;
+  signLanguageGloss?: { gloss: string; gestureType: string }[];
+  recommendedService?: {
+    hasRecommendation: boolean;
+    division: string;
+    service: string;
+    priceMxn: number;
+  };
+  timestamp: string;
+}
+
+interface G2MRoomState {
+  roomId: string;
+  participants: Map<string, G2MParticipant>;
+  messages: G2MRoomMessage[];
 }
 
 const clients = new Set<ClientMeta>();
+const g2mRooms = new Map<string, G2MRoomState>();
+
+function getOrCreateG2MRoom(roomId: string): G2MRoomState {
+  const safeId = roomId.trim().slice(0, 64) || 'j2m-sala-global';
+  let room = g2mRooms.get(safeId);
+  if (!room) {
+    room = {
+      roomId: safeId,
+      participants: new Map(),
+      messages: [
+        {
+          id: 'j2m-welcome',
+          sender: 'Agente J2M',
+          isBot: true,
+          sourceLangCode: 'es',
+          originalText:
+            'Muy buenos días, soy Agente J2M en línea. Aclaro tus dudas con términos sencillos, te ayudo a reflexionar sobre el impacto en tu organización, concretamos y contratamos en esta sala multiusuario en tiempo real.',
+          translationsByLang: {
+            es: 'Muy buenos días, soy Agente J2M en línea. Aclaro tus dudas con términos sencillos, te ayudo a reflexionar sobre el impacto en tu organización, concretamos y contratamos en esta sala multiusuario en tiempo real.',
+          },
+          diagnosticQuestion: '¿Qué proceso o reto prioritario buscas resolver hoy en tu empresa?',
+          reflectionPrompt: 'Dar el paso hacia tecnología certificada ahorra costos operativos y eleva la competitividad desde el primer mes.',
+          reasoningStage: '1. Aclarar Dudas',
+          inviteExperienceReview: false,
+          mood: 'saludo',
+          mimicryAction: 'Sonrisa cordial, saludo con mano abierta y postura receptiva',
+          signLanguageGloss: [
+            { gloss: 'HOLA', gestureType: 'saludo' },
+            { gloss: 'AGENTE J2M', gestureType: 'concepto' },
+            { gloss: 'BIENVENIDO', gestureType: 'saludo' },
+            { gloss: 'SERVICIOS', gestureType: 'accion' },
+          ],
+          timestamp: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+        },
+      ],
+    };
+    g2mRooms.set(safeId, room);
+  }
+  return room;
+}
+
+function broadcastToG2MRoom(roomId: string, payload: unknown) {
+  const data = JSON.stringify(payload);
+  for (const client of clients) {
+    if (client.g2mRoom === roomId && client.ws.readyState === WebSocket.OPEN) {
+      client.ws.send(data);
+    }
+  }
+}
 
 function broadcastToRoom(room: string, payload: unknown) {
   const data = JSON.stringify(payload);
@@ -144,6 +247,7 @@ function broadcastToAdmins(payload: unknown) {
 
 wss.on('connection', (ws) => {
   const meta: ClientMeta = {
+    id: crypto.randomUUID(),
     ws,
     room: 'lobby',
     userName: 'Invitado',
@@ -190,7 +294,7 @@ wss.on('connection', (ws) => {
         return;
       }
 
-      if (msg.type === 'elearning:chat' && (typeof msg.text === 'string' || msg.attachment)) {
+      if (msg.type === 'elearning:chat' && (typeof msg.text === 'string' || msg.attachment || msg.poll || msg.linkUrl)) {
         const session = store.elearningSessions.find((item) => item.id === meta.room);
         const rawAtt = msg.attachment;
         const safeAttachment =
@@ -210,13 +314,36 @@ wss.on('connection', (ws) => {
               }
             : undefined;
 
+        const safePoll =
+          msg.poll && typeof msg.poll.question === 'string' && Array.isArray(msg.poll.options)
+            ? {
+                question: msg.poll.question.trim().slice(0, 200),
+                options: msg.poll.options
+                  .slice(0, 5)
+                  .map((o: { id?: string; text?: string }, idx: number) => ({
+                    id: String(o.id || `opt-${idx + 1}`).slice(0, 24),
+                    text: String(o.text || `Opción ${idx + 1}`).trim().slice(0, 100),
+                    votes: 0,
+                  }))
+                  .filter((o: { text: string }) => o.text.length > 0),
+              }
+            : undefined;
+
+        const safeLinkUrl =
+          typeof msg.linkUrl === 'string' && /^https?:\/\//i.test(msg.linkUrl.trim())
+            ? msg.linkUrl.trim().slice(0, 300)
+            : undefined;
+
         const chatMsg = {
           id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           sender: meta.userName,
           role: msg.role === 'Instructor' ? 'Instructor' : 'Participante',
           text: typeof msg.text === 'string' ? msg.text.slice(0, 800) : '',
           translatedText: typeof msg.translatedText === 'string' ? msg.translatedText.slice(0, 800) : undefined,
-          targetLang: typeof msg.targetLang === 'string' ? msg.targetLang.slice(0, 16) : undefined,
+          targetLang: typeof msg.targetLang === 'string' ? msg.targetLang.slice(0, 64) : undefined,
+          linkUrl: safeLinkUrl,
+          expressionTag: typeof msg.expressionTag === 'string' ? msg.expressionTag.slice(0, 48) : undefined,
+          poll: safePoll && safePoll.options.length >= 2 ? safePoll : undefined,
           attachment: safeAttachment,
           timestamp: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
         };
@@ -228,12 +355,131 @@ wss.on('connection', (ws) => {
         return;
       }
 
+      if (msg.type === 'elearning:poll_vote' && typeof msg.messageId === 'string' && typeof msg.optionId === 'string') {
+        const session = store.elearningSessions.find((item) => item.id === meta.room);
+        const targetMsg = session?.messages.find((m) => m.id === msg.messageId);
+        const targetOpt = targetMsg?.poll?.options.find((o) => o.id === msg.optionId);
+        if (targetMsg && targetOpt) {
+          targetOpt.votes += 1;
+          broadcastToRoom(meta.room, {
+            type: 'elearning:poll_updated',
+            messageId: targetMsg.id,
+            poll: targetMsg.poll,
+          });
+        }
+        return;
+      }
+
+      if (msg.type === 'participant:media_toggle' && typeof msg.participantId === 'string') {
+        const p = store.registeredParticipants.find((item) => item.id === msg.participantId);
+        if (p) {
+          if (typeof msg.micEnabled === 'boolean') p.micEnabled = msg.micEnabled;
+          if (typeof msg.cameraEnabled === 'boolean') p.cameraEnabled = msg.cameraEnabled;
+          broadcastToRoom(meta.room, {
+            type: 'participant:media_updated',
+            participantId: p.id,
+            micEnabled: p.micEnabled,
+            cameraEnabled: p.cameraEnabled,
+          });
+        }
+        return;
+      }
+
       if (msg.type === 'conference:reaction' && typeof msg.reaction === 'string') {
         broadcastToRoom(meta.room, {
           type: 'conference:reaction',
-          reaction: msg.reaction.slice(0, 24),
+          reaction: msg.reaction.slice(0, 32),
           userName: meta.userName,
         });
+        return;
+      }
+
+      if (msg.type === 'g2m:join') {
+        const g2mRoomId =
+          typeof msg.roomId === 'string' && msg.roomId.trim()
+            ? msg.roomId.trim().slice(0, 64)
+            : 'j2m-sala-global';
+        if (meta.g2mRoom && meta.g2mRoom !== g2mRoomId) {
+          const prevRoom = g2mRooms.get(meta.g2mRoom);
+          if (prevRoom) {
+            prevRoom.participants.delete(meta.id);
+            broadcastToG2MRoom(prevRoom.roomId, {
+              type: 'g2m:state',
+              roomId: prevRoom.roomId,
+              participants: Array.from(prevRoom.participants.values()),
+              messages: prevRoom.messages,
+            });
+          }
+        }
+        meta.g2mRoom = g2mRoomId;
+        const room = getOrCreateG2MRoom(g2mRoomId);
+        room.participants.set(meta.id, {
+          id: meta.id,
+          userName:
+            typeof msg.userName === 'string' && msg.userName.trim()
+              ? msg.userName.trim().slice(0, 60)
+              : 'Participante',
+          langCode:
+            typeof msg.langCode === 'string' && msg.langCode.trim()
+              ? msg.langCode.trim().slice(0, 20)
+              : 'es',
+          langName:
+            typeof msg.langName === 'string' && msg.langName.trim()
+              ? msg.langName.trim().slice(0, 60)
+              : 'Español',
+          dialect:
+            typeof msg.dialect === 'string' && msg.dialect.trim()
+              ? msg.dialect.trim().slice(0, 60)
+              : 'Latinoamérica',
+          joinedAt: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+        });
+        broadcastToG2MRoom(room.roomId, {
+          type: 'g2m:state',
+          roomId: room.roomId,
+          participants: Array.from(room.participants.values()),
+          messages: room.messages,
+        });
+        return;
+      }
+
+      if (msg.type === 'g2m:update_lang' && meta.g2mRoom) {
+        const room = getOrCreateG2MRoom(meta.g2mRoom);
+        const existing = room.participants.get(meta.id);
+        if (existing) {
+          if (typeof msg.userName === 'string' && msg.userName.trim()) {
+            existing.userName = msg.userName.trim().slice(0, 60);
+          }
+          if (typeof msg.langCode === 'string' && msg.langCode.trim()) {
+            existing.langCode = msg.langCode.trim().slice(0, 20);
+          }
+          if (typeof msg.langName === 'string' && msg.langName.trim()) {
+            existing.langName = msg.langName.trim().slice(0, 60);
+          }
+          if (typeof msg.dialect === 'string' && msg.dialect.trim()) {
+            existing.dialect = msg.dialect.trim().slice(0, 60);
+          }
+          broadcastToG2MRoom(room.roomId, {
+            type: 'g2m:state',
+            roomId: room.roomId,
+            participants: Array.from(room.participants.values()),
+            messages: room.messages,
+          });
+        }
+        return;
+      }
+
+      if (msg.type === 'g2m:leave' && meta.g2mRoom) {
+        const room = g2mRooms.get(meta.g2mRoom);
+        if (room) {
+          room.participants.delete(meta.id);
+          broadcastToG2MRoom(room.roomId, {
+            type: 'g2m:state',
+            roomId: room.roomId,
+            participants: Array.from(room.participants.values()),
+            messages: room.messages,
+          });
+        }
+        meta.g2mRoom = undefined;
       }
     } catch {
       // Ignore malformed JSON frames
@@ -248,6 +494,18 @@ wss.on('connection', (ws) => {
       room: meta.room,
       connectedClients: roomCount,
     });
+    if (meta.g2mRoom) {
+      const g2mRoom = g2mRooms.get(meta.g2mRoom);
+      if (g2mRoom) {
+        g2mRoom.participants.delete(meta.id);
+        broadcastToG2MRoom(g2mRoom.roomId, {
+          type: 'g2m:state',
+          roomId: g2mRoom.roomId,
+          participants: Array.from(g2mRoom.participants.values()),
+          messages: g2mRoom.messages,
+        });
+      }
+    }
   });
 });
 
@@ -670,6 +928,46 @@ app.post('/api/public/publications/:id/interact', (req, res) => {
   res.json({ publication: post });
 });
 
+// Public Alliances, Achievements (Logros) & Viva-Voz Project Dossiers (Sanitized: zero private fiscal/legal data)
+app.get('/api/public/alliances', (_req, res) => {
+  const publicAlliances = store.allianceCompanies
+    .filter((a) => a.publishToPublicPortal !== false)
+    .map((a) => ({
+      id: a.id,
+      companyName: a.companyName,
+      allianceType: a.allianceType,
+      publicCategory: a.publicCategory || 'Tecnológica y Licenciamiento',
+      allianceSummary:
+        a.allianceSummary ||
+        `${a.allianceType} en colaboración estratégica con JJM Tecnologías Innovadoras.`,
+      legalRep: a.legalRep,
+      servicesOffered: a.servicesOffered,
+      status: a.status,
+      overallResponseLevelPct: a.overallResponseLevelPct ?? 98,
+      overallServiceQualityScore: a.overallServiceQualityScore ?? 4.9,
+      overallUserExperienceScore: a.overallUserExperienceScore ?? 4.9,
+      achievements: a.achievements || [],
+      projectsOnBehalfOfFirm: a.projectsOnBehalfOfFirm.map((p) => ({
+        projectCode: p.projectCode,
+        title: p.title,
+        scope: p.scope,
+        status: p.status,
+        clientOrPartnerSpokesperson: p.clientOrPartnerSpokesperson || a.legalRep,
+        liveVoiceQuote: p.liveVoiceQuote,
+        benefitsObtained: p.benefitsObtained || [],
+        responseLevelLabel: p.responseLevelLabel,
+        responseScore: p.responseScore ?? 97,
+        serviceQualityScore: p.serviceQualityScore ?? 4.9,
+        serviceQualitySummary: p.serviceQualitySummary,
+        userExperienceScore: p.userExperienceScore ?? 4.9,
+        userExperienceNotes: p.userExperienceNotes,
+        recordedAt: p.recordedAt,
+      })),
+    }));
+
+  res.json({ alliances: publicAlliances });
+});
+
 // Public Contact & Complaints/Suggestions Box with Gemini AI Analysis + Auto-Reply
 app.post('/api/public/contact', async (req, res) => {
   try {
@@ -914,9 +1212,9 @@ app.post('/api/ai/translate', async (req, res) => {
   try {
     const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 800) : '';
     const sourceLanguage =
-      typeof req.body?.sourceLanguage === 'string' ? req.body.sourceLanguage.slice(0, 40) : 'Español';
+      typeof req.body?.sourceLanguage === 'string' ? req.body.sourceLanguage.slice(0, 80) : 'Español (Latinoamérica)';
     const targetLanguage =
-      typeof req.body?.targetLanguage === 'string' ? req.body.targetLanguage.slice(0, 40) : 'English';
+      typeof req.body?.targetLanguage === 'string' ? req.body.targetLanguage.slice(0, 80) : 'Inglés (EE. UU. / Global)';
     if (!text) {
       res.status(400).json({ error: 'Ingrese el texto o audio transcrito a traducir.' });
       return;
@@ -925,6 +1223,425 @@ app.post('/api/ai/translate', async (req, res) => {
     res.json(result);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Error en traducción en tiempo real.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+// Self-Learning Real-Time Voice Chatbot across 200+ World Languages
+app.get('/api/ai/voice-chatbot/memory', (_req, res) => {
+  res.json({ learnedRules: store.voiceLearningRules });
+});
+
+app.post('/api/ai/voice-chatbot', async (req, res) => {
+  try {
+    const spokenText = typeof req.body?.spokenText === 'string' ? req.body.spokenText.trim().slice(0, 1000) : '';
+    const sourceLanguage =
+      typeof req.body?.sourceLanguage === 'string' ? req.body.sourceLanguage.slice(0, 80) : 'Español (Latinoamérica)';
+    const targetLanguage =
+      typeof req.body?.targetLanguage === 'string' ? req.body.targetLanguage.slice(0, 80) : 'Inglés (EE. UU. / Global)';
+    const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
+
+    if (!spokenText) {
+      res.status(400).json({ error: 'Dicte o escriba su mensaje para el Chatbot Multilingüe.' });
+      return;
+    }
+
+    const aiTurn = await runSelfLearningVoiceChatbot({
+      spokenText,
+      sourceLanguage,
+      targetLanguage,
+      history,
+      learnedRules: store.voiceLearningRules,
+    });
+
+    // Increment usage count on matched learned rules
+    for (const rule of store.voiceLearningRules) {
+      if (
+        spokenText.toLowerCase().includes(rule.sourceTerm.toLowerCase()) ||
+        (aiTurn.translatedReply && String(aiTurn.translatedReply).toLowerCase().includes(rule.preferredTranslation.toLowerCase()))
+      ) {
+        rule.usageCount += 1;
+      }
+    }
+
+    let newlyLearnedRule = null;
+    if (
+      aiTurn.shouldLearnNewRule &&
+      typeof aiTurn.learnedSourceTerm === 'string' &&
+      aiTurn.learnedSourceTerm.trim().length >= 2 &&
+      typeof aiTurn.learnedPreferredTranslation === 'string' &&
+      aiTurn.learnedPreferredTranslation.trim().length >= 2
+    ) {
+      const exists = store.voiceLearningRules.some(
+        (r) =>
+          r.sourceTerm.toLowerCase() === aiTurn.learnedSourceTerm.trim().toLowerCase() &&
+          r.targetLanguage.toLowerCase() === targetLanguage.toLowerCase()
+      );
+      if (!exists) {
+        newlyLearnedRule = {
+          id: `VLR-${String(store.voiceLearningRules.length + 1).padStart(2, '0')}`,
+          sourceTerm: aiTurn.learnedSourceTerm.trim().slice(0, 100),
+          preferredTranslation: aiTurn.learnedPreferredTranslation.trim().slice(0, 120),
+          targetLanguage,
+          contextNote: String(aiTurn.learnedContextNote || aiTurn.detectedTopic || 'Aprendido en sesión por voz').slice(0, 160),
+          usageCount: 1,
+          learnedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          origin: 'Auto-Aprendizaje IA' as const,
+        };
+        store.voiceLearningRules.unshift(newlyLearnedRule);
+      }
+    }
+
+    res.json({
+      replyInSourceLang: aiTurn.replyInSourceLang,
+      translatedReply: aiTurn.translatedReply,
+      userTextTranslated: aiTurn.userTextTranslated,
+      phoneticGuide: aiTurn.phoneticGuide,
+      detectedTopic: aiTurn.detectedTopic,
+      signLanguageGloss: aiTurn.signLanguageGloss,
+      newlyLearnedRule,
+      learnedRules: store.voiceLearningRules,
+      totalLearnedRules: store.voiceLearningRules.length,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error en el Chatbot de Voz y Autoaprendizaje.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+app.post('/api/ai/voice-chatbot/teach', (req, res) => {
+  const sourceTerm = typeof req.body?.sourceTerm === 'string' ? req.body.sourceTerm.trim().slice(0, 100) : '';
+  const preferredTranslation =
+    typeof req.body?.preferredTranslation === 'string' ? req.body.preferredTranslation.trim().slice(0, 120) : '';
+  const targetLanguage =
+    typeof req.body?.targetLanguage === 'string' ? req.body.targetLanguage.trim().slice(0, 80) : 'Inglés (EE. UU. / Global)';
+  const contextNote =
+    typeof req.body?.contextNote === 'string' ? req.body.contextNote.trim().slice(0, 160) : 'Corrección / Entrenamiento manual';
+
+  if (!sourceTerm || !preferredTranslation) {
+    res.status(400).json({ error: 'Ingrese el término origen y la traducción preferida para entrenar al chatbot.' });
+    return;
+  }
+
+  const rule = {
+    id: `VLR-${String(store.voiceLearningRules.length + 1).padStart(2, '0')}`,
+    sourceTerm,
+    preferredTranslation,
+    targetLanguage,
+    contextNote,
+    usageCount: 1,
+    learnedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+    origin: 'Entrenado por Usuario' as const,
+  };
+  store.voiceLearningRules.unshift(rule);
+  res.json({ rule, learnedRules: store.voiceLearningRules });
+});
+
+// --- Natural Human Gemini TTS (Non-Robotic) & User Voice Sample Calibration ---
+app.post('/api/ai/tts', async (req, res) => {
+  try {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 1200) : '';
+    const targetLanguage =
+      typeof req.body?.targetLanguage === 'string' ? req.body.targetLanguage.slice(0, 80) : 'Español (Latinoamérica)';
+    const useUserClone = req.body?.useUserClone !== false;
+
+    if (!text) {
+      res.status(400).json({ error: 'Ingrese el texto para síntesis de voz humana natural.' });
+      return;
+    }
+
+    const activeProfile = useUserClone && store.calibratedVoiceProfile?.useUserVoiceClone
+      ? store.calibratedVoiceProfile
+      : null;
+
+    const audio = await generateNaturalGeminiTTS({
+      text,
+      voiceName: activeProfile?.recommendedGeminiVoice || req.body?.voiceName || 'Charon',
+      styleInstruction: activeProfile
+        ? `${activeProfile.styleInstruction}. Speak naturally and warmly in ${targetLanguage}.`
+        : typeof req.body?.styleInstruction === 'string'
+        ? req.body.styleInstruction.slice(0, 240)
+        : undefined,
+      targetLanguage,
+    });
+
+    res.json({
+      ...audio,
+      usedProfile: activeProfile,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error generando voz natural humana.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+app.get('/api/ai/voice-profile', (_req, res) => {
+  res.json({ profile: store.calibratedVoiceProfile });
+});
+
+app.post('/api/ai/voice-profile/calibrate', async (req, res) => {
+  try {
+    const speakerName =
+      typeof req.body?.speakerName === 'string' && req.body.speakerName.trim()
+        ? req.body.speakerName.trim().slice(0, 80)
+        : 'Expositor / Usuario JJM';
+    const measuredPitchHz = Math.max(70, Math.min(400, Number(req.body?.measuredPitchHz) || 135));
+    const measuredWpm = Math.max(80, Math.min(240, Number(req.body?.measuredWpm) || 142));
+    const samplesCount = Math.max(1, Math.min(10, Number(req.body?.samplesCount) || 1));
+    const audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.slice(0, 3_500_000) : undefined;
+    const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.slice(0, 60) : undefined;
+
+    const analysis = await analyzeUserVoiceSample({
+      audioBase64,
+      mimeType,
+      measuredPitchHz,
+      measuredWpm,
+      speakerName,
+    });
+
+    const profile = {
+      id: `VP-${Date.now()}`,
+      speakerName,
+      basePitchHz: measuredPitchHz,
+      cadenceWpm: measuredWpm,
+      timbreLabel: analysis.timbreLabel,
+      recommendedGeminiVoice: analysis.recommendedGeminiVoice,
+      styleInstruction: analysis.styleInstruction,
+      samplesCount,
+      calibratedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      useUserVoiceClone: true,
+    };
+    store.calibratedVoiceProfile = profile;
+    res.json({ profile });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error calibrando perfil de timbre y tono de voz.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+app.patch('/api/ai/voice-profile/toggle', (req, res) => {
+  if (!store.calibratedVoiceProfile) {
+    res.status(404).json({ error: 'Aún no hay muestra de voz calibrada.' });
+    return;
+  }
+  store.calibratedVoiceProfile.useUserVoiceClone = Boolean(req.body?.enabled);
+  res.json({ profile: store.calibratedVoiceProfile });
+});
+
+// --- Real-Time Batch Translation by Country/Language (200+ Languages) ---
+const batchTranslationCache = new Map<string, string[]>();
+
+app.post('/api/ai/translate-batch', async (req, res) => {
+  try {
+    const texts: string[] = Array.isArray(req.body?.texts)
+      ? req.body.texts.filter((t: unknown): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 50)
+      : [];
+    const targetLanguage =
+      typeof req.body?.targetLanguage === 'string' ? req.body.targetLanguage.slice(0, 80) : 'Español (Latinoamérica)';
+    const country = typeof req.body?.country === 'string' ? req.body.country.slice(0, 80) : undefined;
+    const dialect = typeof req.body?.dialect === 'string' ? req.body.dialect.slice(0, 80) : undefined;
+
+    if (texts.length === 0) {
+      res.json({ translations: [] });
+      return;
+    }
+
+    const cacheKey = `${targetLanguage}::${dialect || ''}::${texts.join('||')}`;
+    const cached = batchTranslationCache.get(cacheKey);
+    if (cached) {
+      res.json({ translations: cached, cached: true });
+      return;
+    }
+
+    const translations = await translateBatchWithAI({ texts, targetLanguage, country, dialect });
+    batchTranslationCache.set(cacheKey, translations);
+    if (batchTranslationCache.size > 200) {
+      const firstKey = batchTranslationCache.keys().next().value;
+      if (firstKey) batchTranslationCache.delete(firstKey);
+    }
+
+    res.json({ translations });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error en traducción automática por país e idioma.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+// --- Agente J2M Multi-User Multilingual Room Hydration ---
+app.get('/api/g2m/room/:roomId', (req, res) => {
+  const room = getOrCreateG2MRoom(req.params.roomId || 'j2m-sala-global');
+  res.json({
+    roomId: room.roomId,
+    participants: Array.from(room.participants.values()),
+    messages: room.messages,
+  });
+});
+
+// --- Always-Online Agente J2M 3D Voice Companion Endpoint (Single + Multi-Language Broadcast) ---
+app.post('/api/ai/omnipresent-voice', async (req, res) => {
+  try {
+    const spokenText = typeof req.body?.spokenText === 'string' ? req.body.spokenText.trim().slice(0, 1000) : '';
+    const targetLanguage =
+      typeof req.body?.targetLanguage === 'string' ? req.body.targetLanguage.slice(0, 80) : 'Español (Latinoamérica)';
+    const targetLangCode =
+      typeof req.body?.targetLangCode === 'string' ? req.body.targetLangCode.slice(0, 20) : 'es';
+    const country = typeof req.body?.country === 'string' ? req.body.country.slice(0, 80) : 'México';
+    const dialect = typeof req.body?.dialect === 'string' ? req.body.dialect.slice(0, 80) : undefined;
+    const currentSection =
+      typeof req.body?.currentSection === 'string' ? req.body.currentSection.slice(0, 120) : 'Portal Corporativo JJM';
+    const timeGreeting =
+      typeof req.body?.timeGreeting === 'string' ? req.body.timeGreeting.slice(0, 40) : 'Buenos días';
+    const history = Array.isArray(req.body?.history) ? req.body.history.slice(-6) : [];
+    const includeAudio = req.body?.includeAudio !== false;
+
+    const roomId =
+      typeof req.body?.roomId === 'string' && req.body.roomId.trim()
+        ? req.body.roomId.trim().slice(0, 64)
+        : undefined;
+    const participantName =
+      typeof req.body?.participantName === 'string' && req.body.participantName.trim()
+        ? req.body.participantName.trim().slice(0, 60)
+        : 'Visitante';
+
+    const requestedSessionLangs: { code: string; name: string }[] = Array.isArray(req.body?.sessionLanguages)
+      ? req.body.sessionLanguages
+          .filter(
+            (l: unknown): l is { code: string; name: string } =>
+              Boolean(l && typeof (l as { code?: string }).code === 'string' && typeof (l as { name?: string }).name === 'string')
+          )
+          .slice(0, 14)
+      : [];
+
+    if (!spokenText) {
+      res.status(400).json({ error: 'Dicte o escriba su pregunta para Agente J2M.' });
+      return;
+    }
+
+    const result = await askOmnipresentVoiceBot({
+      spokenText,
+      targetLanguage,
+      country,
+      dialect,
+      currentSection,
+      timeGreeting,
+      history,
+      learnedRules: store.voiceLearningRules,
+      selfReasoningRules: store.agentJ2MSelfReasoningRules,
+      voiceCorpusCount: store.agentJ2MVoiceCorpus.length,
+    });
+
+    // Collect all active languages (connected room participants + requested 10+ conference session channels)
+    const langMap = new Map<string, string>();
+    if (targetLangCode && targetLangCode !== 'es') {
+      langMap.set(targetLangCode, targetLanguage);
+    }
+    for (const sl of requestedSessionLangs) {
+      if (sl.code && sl.code !== 'es') langMap.set(sl.code, sl.name);
+    }
+    const g2mRoom = roomId ? getOrCreateG2MRoom(roomId) : null;
+    if (g2mRoom) {
+      for (const p of g2mRoom.participants.values()) {
+        if (p.langCode && p.langCode !== 'es') langMap.set(p.langCode, p.langName);
+      }
+    }
+
+    const extraTargets = Array.from(langMap.entries()).map(([code, name]) => ({ code, name }));
+    let translationsByLang: Record<string, string> = { es: result.replySpanish };
+    if (targetLangCode) {
+      translationsByLang[targetLangCode] = result.replyInTargetLanguage || result.replySpanish;
+    }
+
+    const remainingTargets = extraTargets.filter((t) => !translationsByLang[t.code]);
+    if (remainingTargets.length > 0 && result.replySpanish) {
+      try {
+        const batchTranslated = await translateReplyForMultiLanguageSession({
+          textSpanish: result.replySpanish,
+          targetLanguages: remainingTargets,
+        });
+        translationsByLang = { ...translationsByLang, ...batchTranslated };
+      } catch {
+        // Keep Spanish + primary target translation cleanly if multi-lang batch fails
+      }
+    }
+
+    // Store & broadcast to all connected multi-user participants in the room in real time
+    if (g2mRoom) {
+      const nowTime = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+      const userEntry: G2MRoomMessage = {
+        id: `j2m-u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: participantName,
+        isBot: false,
+        sourceLangCode: targetLangCode,
+        originalText: spokenText,
+        translationsByLang: {
+          [targetLangCode]: spokenText,
+          es: spokenText,
+        },
+        timestamp: nowTime,
+      };
+      const botEntry: G2MRoomMessage = {
+        id: `j2m-b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: 'Agente J2M',
+        isBot: true,
+        sourceLangCode: 'es',
+        originalText: result.replySpanish,
+        translationsByLang,
+        diagnosticQuestion: result.diagnosticQuestion,
+        reflectionPrompt: result.reflectionPrompt,
+        reasoningStage: result.reasoningStage,
+        inviteExperienceReview: result.inviteExperienceReview,
+        mood: result.mood,
+        mimicryAction: result.mimicryAction,
+        signLanguageGloss: result.signLanguageGloss,
+        recommendedService: result.recommendedService,
+        timestamp: nowTime,
+      };
+
+      g2mRoom.messages.push(userEntry, botEntry);
+      if (g2mRoom.messages.length > 50) {
+        g2mRoom.messages = g2mRoom.messages.slice(-50);
+      }
+
+      broadcastToG2MRoom(g2mRoom.roomId, {
+        type: 'g2m:broadcast',
+        roomId: g2mRoom.roomId,
+        userEntry,
+        botEntry,
+        participants: Array.from(g2mRoom.participants.values()),
+      });
+    }
+
+    let audioBase64: string | null = null;
+    let audioMimeType: string | null = null;
+
+    if (includeAudio && result.replyInTargetLanguage) {
+      try {
+        const activeProfile = store.calibratedVoiceProfile?.useUserVoiceClone
+          ? store.calibratedVoiceProfile
+          : null;
+        const tts = await generateNaturalGeminiTTS({
+          text: result.replyInTargetLanguage,
+          voiceName: activeProfile?.recommendedGeminiVoice || 'Charon',
+          styleInstruction: activeProfile
+            ? `${activeProfile.styleInstruction}. Speak warmly, humanly and clearly in ${targetLanguage}.`
+            : `Warm, friendly, non-robotic human corporate voice speaking clearly in ${targetLanguage}`,
+          targetLanguage,
+        });
+        audioBase64 = tts.audioBase64;
+        audioMimeType = tts.mimeType;
+      } catch {
+        // Return text + sign glosses even if TTS rate limits transiently
+      }
+    }
+
+    res.json({
+      ...result,
+      translationsByLang,
+      audioBase64,
+      audioMimeType,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error en Agente J2M en línea.';
     res.status(500).json({ error: msg });
   }
 });
@@ -1717,39 +2434,176 @@ app.post('/api/admin/staff', requireAdmin, (req, res) => {
 });
 
 // Register Partner Alliance Company
+function recalculateAllianceScores(alliance: AlliancePartnerCompany) {
+  const projects = alliance.projectsOnBehalfOfFirm;
+  if (!projects || projects.length === 0) return;
+  const respScores = projects.map((p) => p.responseScore).filter((n): n is number => typeof n === 'number');
+  const qualScores = projects.map((p) => p.serviceQualityScore).filter((n): n is number => typeof n === 'number');
+  const uxScores = projects.map((p) => p.userExperienceScore).filter((n): n is number => typeof n === 'number');
+  if (respScores.length > 0) {
+    alliance.overallResponseLevelPct = Math.round(respScores.reduce((a, b) => a + b, 0) / respScores.length);
+  }
+  if (qualScores.length > 0) {
+    alliance.overallServiceQualityScore = Number(
+      (qualScores.reduce((a, b) => a + b, 0) / qualScores.length).toFixed(2)
+    );
+  }
+  if (uxScores.length > 0) {
+    alliance.overallUserExperienceScore = Number(
+      (uxScores.reduce((a, b) => a + b, 0) / uxScores.length).toFixed(2)
+    );
+  }
+}
+
+// Register Partner Alliance Company + Initial Viva-Voz Project & Achievement (Logro)
 app.post('/api/admin/alliances', requireAdmin, (req, res) => {
   const companyName = typeof req.body?.companyName === 'string' ? req.body.companyName.trim().slice(0, 140) : '';
   const rfc = typeof req.body?.rfc === 'string' ? req.body.rfc.trim().toUpperCase().slice(0, 13) : '';
-  const allianceType = typeof req.body?.allianceType === 'string' ? req.body.allianceType.trim().slice(0, 140) : 'Alianza Tecnológica Operativa';
+  const allianceType =
+    typeof req.body?.allianceType === 'string' && req.body.allianceType.trim()
+      ? req.body.allianceType.trim().slice(0, 140)
+      : 'Alianza Tecnológica Operativa';
+  const publicCategoryRaw = typeof req.body?.publicCategory === 'string' ? req.body.publicCategory.trim() : '';
+  const publicCategory = (
+    ['Tecnológica y Licenciamiento', 'Universidades, Cámaras y Gobierno', 'Fundaciones y Tecnología con Causa'].includes(
+      publicCategoryRaw
+    )
+      ? publicCategoryRaw
+      : 'Tecnológica y Licenciamiento'
+  ) as 'Tecnológica y Licenciamiento' | 'Universidades, Cámaras y Gobierno' | 'Fundaciones y Tecnología con Causa';
+  const allianceSummary =
+    typeof req.body?.allianceSummary === 'string' && req.body.allianceSummary.trim()
+      ? req.body.allianceSummary.trim().slice(0, 420)
+      : `${allianceType} integrada al ecosistema de soluciones corporativas de JJM Tecnologías Innovadoras.`;
+  const publishToPublicPortal = req.body?.publishToPublicPortal !== false;
   const legalRep = typeof req.body?.legalRep === 'string' ? req.body.legalRep.trim().slice(0, 100) : '';
-  const projectTitle = typeof req.body?.projectTitle === 'string' ? req.body.projectTitle.trim().slice(0, 140) : 'Proyecto Conjunto a Nombre de JJM';
+  const projectTitle =
+    typeof req.body?.projectTitle === 'string' && req.body.projectTitle.trim()
+      ? req.body.projectTitle.trim().slice(0, 140)
+      : 'Proyecto Conjunto a Nombre de JJM';
+  const projectScope =
+    typeof req.body?.projectScope === 'string' && req.body.projectScope.trim()
+      ? req.body.projectScope.trim().slice(0, 220)
+      : 'Ejecución técnica conjunta en representación de JJM Tecnologías Innovadoras';
+  const liveVoiceQuote =
+    typeof req.body?.liveVoiceQuote === 'string' && req.body.liveVoiceQuote.trim()
+      ? req.body.liveVoiceQuote.trim().slice(0, 600)
+      : 'De viva voz destacamos la rapidez de respuesta, la calidad técnica en la entrega y la experiencia transparente trabajando de la mano con JJM Tecnologías Innovadoras.';
+  const spokesperson =
+    typeof req.body?.spokesperson === 'string' && req.body.spokesperson.trim()
+      ? req.body.spokesperson.trim().slice(0, 120)
+      : legalRep;
+  const benefitsRaw: string = typeof req.body?.benefitsObtained === 'string' ? req.body.benefitsObtained : '';
+  const benefitsObtained = benefitsRaw
+    .split(/[;\n]+/)
+    .map((s: string) => s.trim())
+    .filter(Boolean)
+    .slice(0, 6);
+  const responseScore = Math.max(60, Math.min(100, Math.round(Number(req.body?.responseScore) || 98)));
+  const serviceQualityScore = Math.max(1, Math.min(5, Number(Number(req.body?.serviceQualityScore || 4.9).toFixed(2))));
+  const userExperienceScore = Math.max(1, Math.min(5, Number(Number(req.body?.userExperienceScore || 4.9).toFixed(2))));
+  const responseLevelLabel =
+    typeof req.body?.responseLevelLabel === 'string' && req.body.responseLevelLabel.trim()
+      ? req.body.responseLevelLabel.trim().slice(0, 100)
+      : `Respuesta Inmediata (${responseScore}% cumplimiento SLA)`;
+  const serviceQualitySummary =
+    typeof req.body?.serviceQualitySummary === 'string' && req.body.serviceQualitySummary.trim()
+      ? req.body.serviceQualitySummary.trim().slice(0, 260)
+      : 'Calidad verificada bajo lineamientos ISO / PMBOK v8 y seguimiento continuo.';
+  const userExperienceNotes =
+    typeof req.body?.userExperienceNotes === 'string' && req.body.userExperienceNotes.trim()
+      ? req.body.userExperienceNotes.trim().slice(0, 260)
+      : 'Experiencia ejecutiva ágil, comunicación en tiempo real y visibilidad completa del avance.';
+
+  const servicesRaw = Array.isArray(req.body?.servicesOffered)
+    ? req.body.servicesOffered.map((x: unknown) => String(x).trim()).filter(Boolean)
+    : String(req.body?.servicesOffered || 'Servicios Tecnológicos y Consultoría Especializada')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+  const achievementTitle =
+    typeof req.body?.achievementTitle === 'string' ? req.body.achievementTitle.trim().slice(0, 140) : '';
+  const achievementMetric =
+    typeof req.body?.achievementMetric === 'string' && req.body.achievementMetric.trim()
+      ? req.body.achievementMetric.trim().slice(0, 50)
+      : '100% Cumplimiento';
+  const achievementSummary =
+    typeof req.body?.achievementSummary === 'string' && req.body.achievementSummary.trim()
+      ? req.body.achievementSummary.trim().slice(0, 280)
+      : 'Resultado verificado conjuntamente con la dirección operativa de la alianza.';
+  const achievementCategoryRaw =
+    typeof req.body?.achievementCategory === 'string' ? req.body.achievementCategory.trim() : '';
+  const achievementCategory = (
+    ['Impacto Tecnológico', 'Certificación y Calidad', 'Causa Social', 'Crecimiento Comercial', 'Innovación I+D'].includes(
+      achievementCategoryRaw
+    )
+      ? achievementCategoryRaw
+      : 'Impacto Tecnológico'
+  ) as 'Impacto Tecnológico' | 'Certificación y Calidad' | 'Causa Social' | 'Crecimiento Comercial' | 'Innovación I+D';
 
   if (!companyName || !rfc || !legalRep) {
     res.status(400).json({ error: 'Razón social, RFC y representante legal son obligatorios.' });
     return;
   }
 
-  const newAlliance = {
+  const today = new Date().toISOString().slice(0, 10);
+  const newAlliance: AlliancePartnerCompany = {
     id: `ALI-0${store.allianceCompanies.length + 1}`,
     companyName,
     rfc,
     allianceType,
+    publicCategory,
+    allianceSummary,
+    publishToPublicPortal,
+    overallResponseLevelPct: responseScore,
+    overallServiceQualityScore: serviceQualityScore,
+    overallUserExperienceScore: userExperienceScore,
+    achievements: achievementTitle
+      ? [
+          {
+            id: `LOG-${Date.now()}`,
+            title: achievementTitle,
+            category: achievementCategory,
+            metricBadge: achievementMetric,
+            impactSummary: achievementSummary,
+            achievedDate: today,
+            verifiedBy: 'Dirección Estratégica JJM',
+          },
+        ]
+      : [],
     projectsOnBehalfOfFirm: [
       {
         projectCode: `PR-ALI-${store.allianceCompanies.length + 310}`,
         title: projectTitle,
-        scope: 'Ejecución técnica conjunta en representación de JJM Tecnologías Innovadoras',
-        status: 'En Arranque',
+        scope: projectScope,
+        status: 'Activo en Expediente',
+        clientOrPartnerSpokesperson: spokesperson,
+        liveVoiceQuote,
+        benefitsObtained:
+          benefitsObtained.length > 0
+            ? benefitsObtained
+            : [
+                'Aceleración operativa y respuesta técnica inmediata',
+                'Calidad verificada y satisfacción superior en la firma',
+              ],
+        responseLevelLabel,
+        responseScore,
+        serviceQualityScore,
+        serviceQualitySummary,
+        userExperienceScore,
+        userExperienceNotes,
+        recordedAt: today,
       },
     ],
-    servicesOffered: [String(req.body?.servicesOffered || 'Servicios Tecnológicos y Consultoría Especializada')],
+    servicesOffered: servicesRaw.length > 0 ? servicesRaw : ['Servicios Tecnológicos y Consultoría Especializada'],
     legalRep,
     corporateHistory: [
       {
         period: '2026 – Presente',
         role: allianceType,
         organization: companyName,
-        achievements: projectTitle,
+        achievements: achievementTitle || projectTitle,
       },
     ],
     adminDossier: {
@@ -1759,7 +2613,7 @@ app.post('/api/admin/alliances', requireAdmin, (req, res) => {
       socialSecurityOrRegistration: 'Registro Patronal IMSS Validado',
       bankAccountMasked: 'CLABE ****-****-****-9100',
       insuranceOrBond: 'Fianza Corporativa en Integración',
-      performanceRating: 'Nueva Alianza en Auditoría Inicial',
+      performanceRating: `${serviceQualityScore.toFixed(2)} / 5.00 · SLA ${responseScore}%`,
       physicalAddress: 'México · Cobertura Corporativa',
     },
     complianceChecks: [
@@ -1775,15 +2629,139 @@ app.post('/api/admin/alliances', requireAdmin, (req, res) => {
       },
     ],
     legalDocs: [
-      { docType: 'Convenio Marco de Alianza Estratégica', folio: `CONV-ALI-2026-0${store.allianceCompanies.length + 1}`, status: 'Firmado' as const, issuedDate: new Date().toISOString().slice(0, 10), notes: 'Facultado para operar a nombre de JJM' },
-      { docType: 'Acta Constitutiva & Constancia Fiscal CSF', folio: `CSF-${rfc}`, status: 'Vigente' as const, issuedDate: new Date().toISOString().slice(0, 10), notes: 'Documentación legal corporativa validada' },
+      { docType: 'Convenio Marco de Alianza Estratégica', folio: `CONV-ALI-2026-0${store.allianceCompanies.length + 1}`, status: 'Firmado' as const, issuedDate: today, notes: 'Facultado para operar a nombre de JJM' },
+      { docType: 'Acta Constitutiva & Constancia Fiscal CSF', folio: `CSF-${rfc}`, status: 'Vigente' as const, issuedDate: today, notes: 'Documentación legal corporativa validada' },
     ],
-    contactEmail: String(req.body?.contactEmail || 'alianzas@empresa-aliada.mx'),
-    contactPhone: String(req.body?.contactPhone || '+52 55 4475 3194'),
+    contactEmail: String(req.body?.contactEmail || 'alianzas@empresa-aliada.mx').slice(0, 120),
+    contactPhone: String(req.body?.contactPhone || '+52 55 4475 3194').slice(0, 30),
     status: 'Vigente' as const,
   };
-  store.allianceCompanies.push(newAlliance);
+  store.allianceCompanies.unshift(newAlliance);
+  broadcastToAdmins({ type: 'alliance:updated', allianceId: newAlliance.id });
   res.json({ alliance: newAlliance, allianceCompanies: store.allianceCompanies });
+});
+
+// Toggle Public Portal Visibility for an Alliance
+app.patch('/api/admin/alliances/:id/visibility', requireAdmin, (req, res) => {
+  const alliance = store.allianceCompanies.find((a) => a.id === req.params.id);
+  if (!alliance) {
+    res.status(404).json({ error: 'Alianza no encontrada.' });
+    return;
+  }
+  if (typeof req.body?.publishToPublicPortal === 'boolean') {
+    alliance.publishToPublicPortal = req.body.publishToPublicPortal;
+  }
+  if (typeof req.body?.allianceSummary === 'string' && req.body.allianceSummary.trim()) {
+    alliance.allianceSummary = req.body.allianceSummary.trim().slice(0, 420);
+  }
+  broadcastToAdmins({ type: 'alliance:updated', allianceId: alliance.id });
+  res.json({ alliance, allianceCompanies: store.allianceCompanies });
+});
+
+// Add Project + Live-Voice ("De Viva Voz") Benefits, Response Level, Service Quality & UX to Alliance Dossier
+app.post('/api/admin/alliances/:id/projects', requireAdmin, (req, res) => {
+  const alliance = store.allianceCompanies.find((a) => a.id === req.params.id);
+  if (!alliance) {
+    res.status(404).json({ error: 'Alianza no encontrada.' });
+    return;
+  }
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 140) : '';
+  const scope = typeof req.body?.scope === 'string' ? req.body.scope.trim().slice(0, 220) : 'Implementación conjunta bajo marca JJM';
+  const liveVoiceQuote = typeof req.body?.liveVoiceQuote === 'string' ? req.body.liveVoiceQuote.trim().slice(0, 600) : '';
+  if (!title || !liveVoiceQuote) {
+    res.status(400).json({ error: 'Ingrese el título del proyecto y el testimonio de viva voz.' });
+    return;
+  }
+
+  const spokesperson =
+    typeof req.body?.clientOrPartnerSpokesperson === 'string' && req.body.clientOrPartnerSpokesperson.trim()
+      ? req.body.clientOrPartnerSpokesperson.trim().slice(0, 120)
+      : alliance.legalRep;
+  const benefitsRaw: string = typeof req.body?.benefitsObtained === 'string' ? req.body.benefitsObtained : '';
+  const benefitsObtained = benefitsRaw
+    .split(/[;\n]+/)
+    .map((s: string) => s.trim())
+    .filter(Boolean)
+    .slice(0, 6);
+  const responseScore = Math.max(60, Math.min(100, Math.round(Number(req.body?.responseScore) || 98)));
+  const serviceQualityScore = Math.max(1, Math.min(5, Number(Number(req.body?.serviceQualityScore || 4.9).toFixed(2))));
+  const userExperienceScore = Math.max(1, Math.min(5, Number(Number(req.body?.userExperienceScore || 4.9).toFixed(2))));
+
+  const projectEntry = {
+    projectCode: `PR-ALI-${Math.floor(400 + Math.random() * 599)}`,
+    title,
+    scope,
+    status: typeof req.body?.status === 'string' && req.body.status.trim() ? req.body.status.trim().slice(0, 60) : 'Completado / Verificado',
+    clientOrPartnerSpokesperson: spokesperson,
+    liveVoiceQuote,
+    benefitsObtained:
+      benefitsObtained.length > 0
+        ? benefitsObtained
+        : ['Respuesta inmediata y acompañamiento técnico', 'Cumplimiento integral de calidad y tiempos'],
+    responseLevelLabel:
+      typeof req.body?.responseLevelLabel === 'string' && req.body.responseLevelLabel.trim()
+        ? req.body.responseLevelLabel.trim().slice(0, 100)
+        : `Nivel de Respuesta ${responseScore}% SLA`,
+    responseScore,
+    serviceQualityScore,
+    serviceQualitySummary:
+      typeof req.body?.serviceQualitySummary === 'string' && req.body.serviceQualitySummary.trim()
+        ? req.body.serviceQualitySummary.trim().slice(0, 260)
+        : 'Servicio evaluado con altos estándares de calidad técnica y entrega.',
+    userExperienceScore,
+    userExperienceNotes:
+      typeof req.body?.userExperienceNotes === 'string' && req.body.userExperienceNotes.trim()
+        ? req.body.userExperienceNotes.trim().slice(0, 260)
+        : 'Interacción ágil y comunicación transparente con el equipo de la firma.',
+    recordedAt: new Date().toISOString().slice(0, 10),
+  };
+
+  alliance.projectsOnBehalfOfFirm.unshift(projectEntry);
+  recalculateAllianceScores(alliance);
+  broadcastToAdmins({ type: 'alliance:updated', allianceId: alliance.id });
+  res.json({ project: projectEntry, alliance, allianceCompanies: store.allianceCompanies });
+});
+
+// Add Achievement (Logro) to an Alliance Dossier
+app.post('/api/admin/alliances/:id/achievements', requireAdmin, (req, res) => {
+  const alliance = store.allianceCompanies.find((a) => a.id === req.params.id);
+  if (!alliance) {
+    res.status(404).json({ error: 'Alianza no encontrada.' });
+    return;
+  }
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 140) : '';
+  const metricBadge = typeof req.body?.metricBadge === 'string' ? req.body.metricBadge.trim().slice(0, 50) : '';
+  const impactSummary = typeof req.body?.impactSummary === 'string' ? req.body.impactSummary.trim().slice(0, 280) : '';
+  if (!title || !impactSummary) {
+    res.status(400).json({ error: 'Ingrese el título del logro y el resumen de impacto.' });
+    return;
+  }
+  const categoryRaw = typeof req.body?.category === 'string' ? req.body.category.trim() : '';
+  const category = (
+    ['Impacto Tecnológico', 'Certificación y Calidad', 'Causa Social', 'Crecimiento Comercial', 'Innovación I+D'].includes(
+      categoryRaw
+    )
+      ? categoryRaw
+      : 'Impacto Tecnológico'
+  ) as 'Impacto Tecnológico' | 'Certificación y Calidad' | 'Causa Social' | 'Crecimiento Comercial' | 'Innovación I+D';
+
+  const logro = {
+    id: `LOG-${Date.now()}`,
+    title,
+    category,
+    metricBadge: metricBadge || 'Meta Superada',
+    impactSummary,
+    achievedDate: new Date().toISOString().slice(0, 10),
+    verifiedBy:
+      typeof req.body?.verifiedBy === 'string' && req.body.verifiedBy.trim()
+        ? req.body.verifiedBy.trim().slice(0, 100)
+        : 'Dirección General JJM',
+  };
+
+  if (!Array.isArray(alliance.achievements)) alliance.achievements = [];
+  alliance.achievements.unshift(logro);
+  broadcastToAdmins({ type: 'alliance:updated', allianceId: alliance.id });
+  res.json({ achievement: logro, alliance, allianceCompanies: store.allianceCompanies });
 });
 
 // Online Compliance Verification (No Antecedentes Penales for People / No Penalización & Cero Fraude for Companies)
@@ -2224,6 +3202,398 @@ app.patch('/api/admin/optimizations/:id', requireAdmin, (req, res) => {
   }
   rule.applied = Boolean(req.body?.applied);
   res.json({ rule, rules: store.optimizationRules });
+});
+
+// --- Public Viva-Voz Client UX Experience -> Alianzas Tab ---
+app.post('/api/public/j2m-experience', (req, res) => {
+  const organizationName =
+    typeof req.body?.organizationName === 'string' ? req.body.organizationName.trim().slice(0, 140) : '';
+  const spokespersonName =
+    typeof req.body?.spokespersonName === 'string' ? req.body.spokespersonName.trim().slice(0, 120) : '';
+  const serviceUsed =
+    typeof req.body?.serviceUsed === 'string' && req.body.serviceUsed.trim()
+      ? req.body.serviceUsed.trim().slice(0, 140)
+      : 'Transformación Digital con Agente J2M';
+  const liveVoiceQuote =
+    typeof req.body?.liveVoiceQuote === 'string' ? req.body.liveVoiceQuote.trim().slice(0, 600) : '';
+
+  if (!organizationName || !spokespersonName || !liveVoiceQuote) {
+    res.status(400).json({ error: 'Indique su empresa/organización, su nombre y su experiencia de viva voz.' });
+    return;
+  }
+
+  const responseScore = Math.max(70, Math.min(100, Math.round(Number(req.body?.responseScore) || 98)));
+  const serviceQualityScore = Math.max(1, Math.min(5, Number(Number(req.body?.serviceQualityScore || 4.9).toFixed(2))));
+  const userExperienceScore = Math.max(1, Math.min(5, Number(Number(req.body?.userExperienceScore || 5.0).toFixed(2))));
+  const today = new Date().toISOString().slice(0, 10);
+
+  let alliance = store.allianceCompanies.find(
+    (a) => a.companyName.toLowerCase() === organizationName.toLowerCase()
+  );
+
+  const testimonial = {
+    projectCode: `J2M-UX-${Math.floor(100 + Math.random() * 899)}`,
+    title: serviceUsed,
+    scope: 'Experiencia generada directamente tras conversación y contratación con Agente J2M',
+    status: 'Experiencia Verificada en Alianzas',
+    clientOrPartnerSpokesperson: spokespersonName,
+    liveVoiceQuote,
+    benefitsObtained: [
+      'Aclaración de dudas en términos simples con Agente J2M',
+      'Contratación ágil y acompañamiento con voz humana natural',
+    ],
+    responseLevelLabel: `Respuesta Inmediata (${responseScore}% SLA)`,
+    responseScore,
+    serviceQualityScore,
+    serviceQualitySummary: 'Experiencia evaluada directamente por el cliente al concluir atención con Agente J2M.',
+    userExperienceScore,
+    userExperienceNotes: liveVoiceQuote.slice(0, 220),
+    recordedAt: today,
+  };
+
+  if (alliance) {
+    alliance.publishToPublicPortal = true;
+    alliance.projectsOnBehalfOfFirm.unshift(testimonial);
+    recalculateAllianceScores(alliance);
+  } else {
+    const pseudoRfc =
+      organizationName
+        .replace(/[^A-Za-z]/g, '')
+        .toUpperCase()
+        .slice(0, 3)
+        .padEnd(3, 'X') + '261101J2M';
+    alliance = {
+      id: `ALI-J2M-${Date.now().toString().slice(-4)}`,
+      companyName: organizationName,
+      rfc: pseudoRfc,
+      allianceType: 'Cliente y Alianza Verificada vía Agente J2M',
+      publicCategory: 'Tecnológica y Licenciamiento',
+      allianceSummary: `Organización atendida por Agente J2M que compartió su experiencia viva voz en ${serviceUsed}.`,
+      publishToPublicPortal: true,
+      overallResponseLevelPct: responseScore,
+      overallServiceQualityScore: serviceQualityScore,
+      overallUserExperienceScore: userExperienceScore,
+      achievements: [
+        {
+          id: `LOG-J2M-${Date.now()}`,
+          title: `Experiencia Certificada: ${serviceUsed}`,
+          category: 'Impacto Tecnológico',
+          metricBadge: `${userExperienceScore.toFixed(1)}/5 UX`,
+          impactSummary: liveVoiceQuote.slice(0, 180),
+          achievedDate: today,
+          verifiedBy: 'Agente J2M · Portal Alianzas',
+        },
+      ],
+      projectsOnBehalfOfFirm: [testimonial],
+      servicesOffered: [serviceUsed],
+      legalRep: spokespersonName,
+      legalDocs: [],
+      contactEmail: 'contacto@jjm-cliente-aliado.mx',
+      contactPhone: '+52 55 4475 3194',
+      status: 'Vigente',
+    };
+    store.allianceCompanies.unshift(alliance);
+  }
+
+  broadcastToAdmins({ type: 'alliance:updated', allianceId: alliance.id });
+  res.json({ alliance, testimonial });
+});
+
+// --- Admin Studio: Agente J2M Voice Recording, Self-Knowledge, Self-Evolution & Multi-Language Broadcast ---
+app.get('/api/admin/j2m-studio', requireAdmin, (_req, res) => {
+  res.json({
+    calibratedProfile: store.calibratedVoiceProfile,
+    voiceCorpus: store.agentJ2MVoiceCorpus,
+    selfReasoningRules: store.agentJ2MSelfReasoningRules,
+    voiceLearningRules: store.voiceLearningRules,
+    activeRooms: Array.from(g2mRooms.values()).map((r) => ({
+      roomId: r.roomId,
+      participantsCount: r.participants.size,
+      messagesCount: r.messages.length,
+    })),
+  });
+});
+
+app.post('/api/admin/j2m-studio/record-phrase', requireAdmin, async (req, res) => {
+  try {
+    const speakerName =
+      typeof req.body?.speakerName === 'string' && req.body.speakerName.trim()
+        ? req.body.speakerName.trim().slice(0, 80)
+        : 'Ing. Julio Lara (Dirección General)';
+    const allowedCategories: J2MVoiceCorpusItem['contextCategory'][] = [
+      'Saludo y Empatía',
+      'Aclarar Dudas',
+      'Cuestionamiento Estratégico',
+      'Reflexión de Valor',
+      'Concretización y Contratación',
+      'Experiencia de Usuario y Alianzas',
+    ];
+    const contextCategory = allowedCategories.includes(req.body?.contextCategory)
+      ? (req.body.contextCategory as J2MVoiceCorpusItem['contextCategory'])
+      : 'Saludo y Empatía';
+    const phraseText =
+      typeof req.body?.phraseText === 'string' && req.body.phraseText.trim()
+        ? req.body.phraseText.trim().slice(0, 600)
+        : 'Muy buenos días, soy Agente J2M y te acompaño con voz natural para aclarar tus dudas y concretar tu solución.';
+    const measuredPitchHz = Math.max(70, Math.min(380, Number(req.body?.measuredPitchHz) || 134));
+    const measuredWpm = Math.max(85, Math.min(220, Number(req.body?.measuredWpm) || 140));
+    const audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.slice(0, 2_500_000) : undefined;
+    const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.slice(0, 60) : 'audio/webm';
+
+    const [acousticAnalysis, evolvedReasoning] = await Promise.all([
+      analyzeUserVoiceSample({
+        audioBase64,
+        mimeType,
+        measuredPitchHz,
+        measuredWpm,
+        speakerName,
+      }),
+      evolveJ2MVoiceAndReasoningWithAI({
+        speakerName,
+        contextCategory,
+        phraseText,
+        measuredPitchHz,
+        measuredWpm,
+        audioBase64,
+        mimeType,
+      }),
+    ]);
+
+    const prevCount = store.calibratedVoiceProfile?.samplesCount || store.agentJ2MVoiceCorpus.length;
+    const nextCount = prevCount + 1;
+    const avgPitch = store.calibratedVoiceProfile
+      ? Math.round((store.calibratedVoiceProfile.basePitchHz * prevCount + measuredPitchHz) / nextCount)
+      : measuredPitchHz;
+    const avgWpm = store.calibratedVoiceProfile
+      ? Math.round((store.calibratedVoiceProfile.cadenceWpm * prevCount + measuredWpm) / nextCount)
+      : measuredWpm;
+
+    const nowTs = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    store.calibratedVoiceProfile = {
+      id: `VP-J2M-${Date.now()}`,
+      speakerName,
+      basePitchHz: avgPitch,
+      cadenceWpm: avgWpm,
+      timbreLabel: acousticAnalysis.timbreLabel,
+      recommendedGeminiVoice: acousticAnalysis.recommendedGeminiVoice,
+      styleInstruction: `${acousticAnalysis.styleInstruction}. Maintain warm Latin American human cadence (${avgPitch} Hz, ${avgWpm} WPM), zero robotic monotony.`,
+      samplesCount: nextCount,
+      calibratedAt: nowTs,
+      useUserVoiceClone: true,
+    };
+
+    const corpusItem: J2MVoiceCorpusItem = {
+      id: `J2M-VOC-${Date.now()}`,
+      speakerName,
+      contextCategory,
+      phraseText,
+      measuredPitchHz,
+      measuredWpm,
+      timbreLabel: acousticAnalysis.timbreLabel,
+      emotionalTone: evolvedReasoning.emotionalTone,
+      audioDataUrl: audioBase64 && audioBase64.length < 950_000 ? `data:${mimeType};base64,${audioBase64}` : undefined,
+      selfLearnedInsight: evolvedReasoning.selfLearnedInsight,
+      multilingualAdaptations: evolvedReasoning.multilingualAdaptations,
+      recordedAt: nowTs,
+    };
+    store.agentJ2MVoiceCorpus.unshift(corpusItem);
+    if (store.agentJ2MVoiceCorpus.length > 30) {
+      store.agentJ2MVoiceCorpus = store.agentJ2MVoiceCorpus.slice(0, 30);
+    }
+
+    const allowedStages: J2MSelfReasoningRule['stage'][] = [
+      '1. Aclarar Dudas',
+      '2. Realizar Cuestionamientos',
+      '3. Reflexión de Valor',
+      '4. Concretizar',
+      '5. Contratar',
+      '6. Experiencia -> Alianzas',
+    ];
+    const mappedStage = allowedStages.includes(evolvedReasoning.evolvedStage as J2MSelfReasoningRule['stage'])
+      ? (evolvedReasoning.evolvedStage as J2MSelfReasoningRule['stage'])
+      : '1. Aclarar Dudas';
+
+    const newRule: J2MSelfReasoningRule = {
+      id: `J2M-COG-${String(store.agentJ2MSelfReasoningRules.length + 1).padStart(2, '0')}`,
+      stage: mappedStage,
+      triggerContext: `${contextCategory}: "${phraseText.slice(0, 90)}"`,
+      cognitiveHypothesis: evolvedReasoning.cognitiveHypothesis,
+      conversationalStrategy: evolvedReasoning.conversationalStrategy,
+      evolutionNote: `Autoaprendizaje derivado de grabación vocal real (${measuredPitchHz} Hz · ${evolvedReasoning.emotionalTone}).`,
+      confidenceScore: 0.94,
+      evolvedAt: nowTs,
+    };
+    store.agentJ2MSelfReasoningRules.unshift(newRule);
+
+    res.json({
+      calibratedProfile: store.calibratedVoiceProfile,
+      corpusItem,
+      newRule,
+      voiceCorpus: store.agentJ2MVoiceCorpus,
+      selfReasoningRules: store.agentJ2MSelfReasoningRules,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error grabando y programando frase en Agente J2M.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+app.post('/api/admin/j2m-studio/self-reason', requireAdmin, async (req, res) => {
+  try {
+    const focusGoal = typeof req.body?.focusGoal === 'string' ? req.body.focusGoal.trim().slice(0, 300) : undefined;
+    const rawRules = await runAutonomousJ2MSelfReasoningCycle({
+      corpusCount: store.agentJ2MVoiceCorpus.length,
+      recentPhrases: store.agentJ2MVoiceCorpus.map((c) => `${c.contextCategory}: ${c.phraseText}`),
+      existingRulesCount: store.agentJ2MSelfReasoningRules.length,
+      alliancesCount: store.allianceCompanies.length,
+      focusGoal,
+    });
+
+    const nowTs = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const allowedStages: J2MSelfReasoningRule['stage'][] = [
+      '1. Aclarar Dudas',
+      '2. Realizar Cuestionamientos',
+      '3. Reflexión de Valor',
+      '4. Concretizar',
+      '5. Contratar',
+      '6. Experiencia -> Alianzas',
+    ];
+
+    const added: J2MSelfReasoningRule[] = rawRules.map(
+      (
+        r: {
+          stage?: string;
+          triggerContext?: string;
+          cognitiveHypothesis?: string;
+          conversationalStrategy?: string;
+          evolutionNote?: string;
+          confidenceScore?: number;
+        },
+        idx: number
+      ) => ({
+        id: `J2M-COG-${Date.now().toString().slice(-3)}-${idx}`,
+        stage: allowedStages.includes(r.stage as J2MSelfReasoningRule['stage'])
+          ? (r.stage as J2MSelfReasoningRule['stage'])
+          : allowedStages[idx % allowedStages.length],
+        triggerContext: String(r.triggerContext || 'Conversación multilingüe en tiempo real'),
+        cognitiveHypothesis: String(r.cognitiveHypothesis || ''),
+        conversationalStrategy: String(r.conversationalStrategy || ''),
+        evolutionNote: String(r.evolutionNote || 'Ciclo autónomo de autorrazonamiento J2M'),
+        confidenceScore: Math.max(0.75, Math.min(0.99, Number(r.confidenceScore) || 0.93)),
+        evolvedAt: nowTs,
+      })
+    );
+
+    store.agentJ2MSelfReasoningRules = [...added, ...store.agentJ2MSelfReasoningRules].slice(0, 24);
+    res.json({
+      addedRules: added,
+      selfReasoningRules: store.agentJ2MSelfReasoningRules,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error ejecutando ciclo de autorrazonamiento Agente J2M.';
+    res.status(500).json({ error: msg });
+  }
+});
+
+app.post('/api/admin/j2m-studio/broadcast-session', requireAdmin, async (req, res) => {
+  try {
+    const promptText =
+      typeof req.body?.promptText === 'string' && req.body.promptText.trim()
+        ? req.body.promptText.trim().slice(0, 800)
+        : 'Muy buenos días a todos en sala, soy Agente J2M. Aclaremos dudas y definamos cómo impulsar su proyecto hoy.';
+    const contextStage =
+      typeof req.body?.contextStage === 'string' ? req.body.contextStage.trim().slice(0, 80) : 'Sesión Ejecutiva Multilingüe';
+    const roomId =
+      typeof req.body?.roomId === 'string' && req.body.roomId.trim() ? req.body.roomId.trim().slice(0, 64) : 'j2m-sala-global';
+    const targetLanguages: { code: string; name: string }[] = Array.isArray(req.body?.sessionLanguages)
+      ? req.body.sessionLanguages.slice(0, 12)
+      : [
+          { code: 'es', name: 'Español' },
+          { code: 'en', name: 'English' },
+          { code: 'fr', name: 'Français' },
+          { code: 'de', name: 'Deutsch' },
+          { code: 'pt', name: 'Português' },
+          { code: 'zh-CN', name: 'Chino Mandarín' },
+          { code: 'ja', name: 'Japonés' },
+          { code: 'ar', name: 'Árabe' },
+        ];
+
+    const reasoned = await askOmnipresentVoiceBot({
+      spokenText: `[Contexto Admin: ${contextStage}] ${promptText}`,
+      targetLanguage: 'Español (Latinoamérica)',
+      country: 'México',
+      currentSection: 'Consola Admin Agente J2M',
+      timeGreeting: 'Buenos días',
+      history: [],
+      learnedRules: store.voiceLearningRules,
+      selfReasoningRules: store.agentJ2MSelfReasoningRules,
+      voiceCorpusCount: store.agentJ2MVoiceCorpus.length,
+    });
+
+    const translationsByLang = await translateReplyForMultiLanguageSession({
+      textSpanish: reasoned.replySpanish,
+      targetLanguages,
+    });
+
+    const room = getOrCreateG2MRoom(roomId);
+    const nowTime = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+    const botEntry: G2MRoomMessage = {
+      id: `j2m-adm-${Date.now()}`,
+      sender: 'Agente J2M (Estudio Admin)',
+      isBot: true,
+      sourceLangCode: 'es',
+      originalText: reasoned.replySpanish,
+      translationsByLang,
+      diagnosticQuestion: reasoned.diagnosticQuestion,
+      reflectionPrompt: reasoned.reflectionPrompt,
+      reasoningStage: reasoned.reasoningStage,
+      inviteExperienceReview: reasoned.inviteExperienceReview,
+      mood: reasoned.mood,
+      mimicryAction: reasoned.mimicryAction,
+      signLanguageGloss: reasoned.signLanguageGloss,
+      recommendedService: reasoned.recommendedService,
+      timestamp: nowTime,
+    };
+    room.messages.push(botEntry);
+    if (room.messages.length > 50) room.messages = room.messages.slice(-50);
+
+    broadcastToG2MRoom(room.roomId, {
+      type: 'g2m:broadcast',
+      roomId: room.roomId,
+      botEntry,
+      participants: Array.from(room.participants.values()),
+    });
+
+    let audioBase64: string | null = null;
+    let audioMimeType: string | null = null;
+    try {
+      const activeProfile = store.calibratedVoiceProfile;
+      const tts = await generateNaturalGeminiTTS({
+        text: reasoned.replySpanish,
+        voiceName: activeProfile?.recommendedGeminiVoice || 'Charon',
+        styleInstruction: activeProfile
+          ? `${activeProfile.styleInstruction}. Speak warmly, humanly and naturally in Latin American Spanish.`
+          : 'Warm, human, non-robotic Latin American Spanish executive voice.',
+        targetLanguage: 'Español (Latinoamérica)',
+      });
+      audioBase64 = tts.audioBase64;
+      audioMimeType = tts.mimeType;
+    } catch {
+      // graceful fallback to browser natural voice
+    }
+
+    res.json({
+      reasoned,
+      botEntry,
+      translationsByLang,
+      audioBase64,
+      audioMimeType,
+      participantsNotified: room.participants.size,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error transmitiendo sesión multilingüe desde Estudio J2M.';
+    res.status(500).json({ error: msg });
+  }
 });
 
 // --- Vite / Static Serving ---

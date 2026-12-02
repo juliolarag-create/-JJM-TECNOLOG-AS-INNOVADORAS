@@ -25,6 +25,7 @@ import {
   GraduationCap,
   FileCheck2,
   Layers,
+  AudioWaveform,
 } from 'lucide-react';
 import { AdminAuthGate } from './AdminAuthGate';
 import {
@@ -39,6 +40,7 @@ import {
   AdminExpedientesPanel,
   AdminPmbok8RiskPanel,
 } from './AdminComplianceAndPmbokPanel';
+import { AdminJ2MVoiceStudio } from './AdminJ2MVoiceStudio';
 import type { DirectSessionLink } from './ConferenceAndElearning';
 import {
   JJM_MARK_URL,
@@ -83,7 +85,8 @@ type AdminSection =
   | 'trazabilidad-geo'
   | 'metricas-una-hoja'
   | 'reportes-web-buzon'
-  | 'autoaprendizaje-ia';
+  | 'autoaprendizaje-ia'
+  | 'agente-j2m-voz';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   adminToken,
@@ -187,7 +190,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     ws.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data);
-        if (msg.type === 'social:impact' || msg.type === 'contact:new' || msg.type === 'order:new') {
+        if (
+          msg.type === 'social:impact' ||
+          msg.type === 'contact:new' ||
+          msg.type === 'order:new' ||
+          msg.type === 'alliance:updated'
+        ) {
           void fetchDashboard(adminToken);
         }
       } catch {
@@ -393,7 +401,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               { id: 'consultores-externos', label: 'Consultores Externos y Contratos', icon: Users },
               { id: 'roles-perfiles', label: 'Perfiles y Roles de Acceso', icon: Shield },
               { id: 'personal-interno', label: 'Personal Interno y Proyectos', icon: Briefcase },
-              { id: 'alianzas-empresas', label: 'Empresas Aliadas y Legal', icon: Building2 },
+              { id: 'alianzas-empresas', label: 'Alianzas, Logros y Expedientes', icon: Building2 },
               { id: 'expedientes-cumplimiento', label: 'Expedientes 360° y Validación', icon: FileCheck2 },
               { id: 'matriz-riesgos-pmbok8', label: 'Matriz de Riesgos PMBOK v8', icon: Layers },
             ].map((item) => {
@@ -428,6 +436,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               { id: 'metricas-una-hoja', label: '16 Métricas, KPIs y Herram.', icon: BarChart3 },
               { id: 'reportes-web-buzon', label: 'Analítica Web, Buzón y Órdenes', icon: Inbox },
               { id: 'autoaprendizaje-ia', label: 'IA Autoaprendizaje Web / Móvil', icon: Cpu },
+              { id: 'agente-j2m-voz', label: 'Agente J2M · Voz y Autorrazonamiento', icon: AudioWaveform },
             ].map((item) => {
               const Icon = item.icon;
               const active = activeSection === item.id;
@@ -566,6 +575,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               managedServices={managedServices}
               onRefresh={() => fetchDashboard(adminToken)}
             />
+          )}
+
+          {activeSection === 'agente-j2m-voz' && (
+            <AdminJ2MVoiceStudio adminToken={adminToken} />
           )}
 
         {/* SECTION 1: 33 REDES SOCIALES (EXACT 8-CATEGORY DESIGN) + PRIVATE PUBLISHER */}
